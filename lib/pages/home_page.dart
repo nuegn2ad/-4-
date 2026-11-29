@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../data/notifications.dart';
 import '../data/rental_store.dart';
+import '../models/rental_item.dart';
 import '../models/rental_record.dart';
+import '../theme/colors.dart';
 import 'admin_my_page.dart';
 import 'admin_page.dart';
 import 'admin_requests_page.dart';
@@ -14,14 +15,33 @@ import 'my_page.dart';
 import 'my_rentals_page.dart';
 import 'notifications_page.dart';
 
+class _TabInfo {
+  const _TabInfo({
+    required this.title,
+    required this.label,
+    required this.icon,
+    required this.selectedIcon,
+    required this.page,
+    this.badge = 0,
+  });
+
+  final String title;
+  final String label;
+  final IconData icon;
+  final IconData selectedIcon;
+  final Widget page;
+  final int badge;
+}
+
 class HomePage extends StatefulWidget {
   const HomePage({
     super.key,
-    required this.studentId,
+    required this.userId,
     required this.isAdmin,
   });
 
-  final String studentId;
+  /// 학생이면 학번, 관리자면 관리자 이름
+  final String userId;
   final bool isAdmin;
 
   @override
@@ -31,43 +51,6 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   int selectedIndex = 0;
 
-  // 알림 설정 (Firebase 연동 전까지는 앱을 닫으면 초기화됩니다)
-  bool notificationsEnabled = true;
-
-  void _showMessage(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
-  }
-
-  void _cancelRequest(RentalRecord record) {
-    final ok = rentalStore.cancelRequest(record);
-    _showMessage(
-      ok ? '신청이 취소되었습니다.' : '승인 대기 중인 신청만 취소할 수 있습니다.',
-    );
-  }
-
-  void _approve(RentalRecord record) {
-    final ok = rentalStore.approve(record);
-    _showMessage(
-      ok ? '예약을 승인했습니다.' : '승인 대기 중인 신청만 승인할 수 있습니다.',
-    );
-  }
-
-  void _reject(RentalRecord record) {
-    final ok = rentalStore.reject(record);
-    _showMessage(
-      ok ? '예약을 거절했습니다.' : '승인 대기 중인 신청만 거절할 수 있습니다.',
-    );
-  }
-
-  void _markReturned(RentalRecord record) {
-    final ok = rentalStore.markReturned(record);
-    _showMessage(
-      ok ? '반납 처리되었습니다.' : '승인된 대여만 반납 처리할 수 있습니다.',
-    );
-  }
-
   void _logout() {
     Navigator.pushAndRemoveUntil(
       context,
@@ -76,45 +59,107 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Future<void> _openNotifications() async {
-    await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => NotificationsPage(
-          isAdmin: widget.isAdmin,
-          studentId: widget.studentId,
-          enabled: notificationsEnabled,
-        ),
-      ),
-    );
-    // 알림을 읽고 돌아오면 배지 숫자를 갱신합니다.
-    if (mounted) setState(() {});
-  }
-
-  /// 관리자: 마이페이지의 '물품 관리' 메뉴 → 물품 관리 화면
-  void _openItemManagement() {
+  void _openDetail(RentalItem item) {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => Scaffold(
-          appBar: AppBar(
-            title: const Text('물품 관리'),
-            backgroundColor: const Color(0xFFF5F7FC),
-          ),
-          body: ListenableBuilder(
-            listenable: rentalStore,
-            builder: (context, _) {
-              return AdminPage(
-                items: rentalStore.items,
-                onAdd: rentalStore.addItem,
-                onDelete: rentalStore.removeItem,
-                onChangeStock: rentalStore.changeTotal,
-              );
-            },
-          ),
+        builder: (_) => ItemDetailPage(
+          item: item,
+          userId: widget.userId,
+          canReserve: !widget.isAdmin,
+          onViewRentals: () => setState(() => selectedIndex = 1),
         ),
       ),
     );
+  }
+
+  List<_TabInfo> _studentTabs() {
+    return [
+      _TabInfo(
+        title: '물품 목록',
+        label: '물품 목록',
+        icon: Icons.inventory_2_outlined,
+        selectedIcon: Icons.inventory_2,
+        page: ItemListPage(items: rentalStore.items, onSelect: _openDetail),
+      ),
+      _TabInfo(
+        title: '내 대여 내역',
+        label: '내 대여 내역',
+        icon: Icons.assignment_outlined,
+        selectedIcon: Icons.assignment,
+        page: MyRentalsPage(studentId: widget.userId),
+      ),
+      _TabInfo(
+        title: '알림',
+        label: '알림',
+        icon: Icons.notifications_outlined,
+        selectedIcon: Icons.notifications,
+        page: NotificationsPage(userId: widget.userId),
+        badge: rentalStore.unreadCount(widget.userId),
+      ),
+      _TabInfo(
+        title: '마이페이지',
+        label: '마이',
+        icon: Icons.person_outline,
+        selectedIcon: Icons.person,
+        page: MyPage(userId: widget.userId),
+      ),
+    ];
+  }
+
+  List<_TabInfo> _adminTabs() {
+    final pending =
+        rentalStore.countWhere((r) => r.stage == RentalStage.pending);
+    final overdue =
+        rentalStore.countWhere((r) => r.status == RentalStatus.overdue);
+
+    // 주의: 아래 관리자 페이지들은 const로 만들면 데이터가 바뀌어도
+    // 화면이 다시 그려지지 않으므로 const를 붙이지 않습니다.
+    return [
+      _TabInfo(
+        title: '물품 목록',
+        label: '목록',
+        icon: Icons.inventory_2_outlined,
+        selectedIcon: Icons.inventory_2,
+        page: ItemListPage(items: rentalStore.items, onSelect: _openDetail),
+      ),
+      _TabInfo(
+        title: '예약 승인',
+        label: '승인',
+        icon: Icons.how_to_reg_outlined,
+        selectedIcon: Icons.how_to_reg,
+        page: AdminRequestsPage(),
+        badge: pending,
+      ),
+      _TabInfo(
+        title: '반납 관리',
+        label: '반납',
+        icon: Icons.assignment_return_outlined,
+        selectedIcon: Icons.assignment_return,
+        page: AdminReturnsPage(),
+        badge: overdue,
+      ),
+      _TabInfo(
+        title: '물품 관리',
+        label: '물품 관리',
+        icon: Icons.build_outlined,
+        selectedIcon: Icons.build,
+        page: AdminPage(),
+      ),
+      _TabInfo(
+        title: '관리자 마이페이지',
+        label: '마이',
+        icon: Icons.admin_panel_settings_outlined,
+        selectedIcon: Icons.admin_panel_settings,
+        page: AdminMyPage(userId: widget.userId),
+        badge: rentalStore.unreadCount(widget.userId),
+      ),
+    ];
+  }
+
+  Widget _tabIcon(IconData icon, int badge) {
+    if (badge <= 0) return Icon(icon);
+    return Badge.count(count: badge, child: Icon(icon));
   }
 
   @override
@@ -122,152 +167,20 @@ class _HomePageState extends State<HomePage> {
     return ListenableBuilder(
       listenable: rentalStore,
       builder: (context, _) {
-        final itemListPage = ItemListPage(
-          items: rentalStore.items,
-          onSelect: (item) {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => ItemDetailPage(
-                  item: item,
-                  studentId: widget.studentId,
-                  onViewRentals: () => setState(() => selectedIndex = 1),
-                ),
-              ),
-            );
-          },
-        );
-
-        final pendingCount = rentalStore.rentals
-            .where((r) => r.stage == RentalStage.pending)
-            .length;
-
-        // 안 읽은 알림 수 (상단 알림 아이콘 배지)
-        final unreadCount = buildNotifications(
-          isAdmin: widget.isAdmin,
-          studentId: widget.studentId,
-          rentals: rentalStore.rentals,
-          enabled: notificationsEnabled,
-        ).where((n) => !readNotificationIds.contains(n.id)).length;
-
-        final List<Widget> pages;
-        final List<String> titles;
-        final List<NavigationDestination> destinations;
-
-        if (widget.isAdmin) {
-          pages = [
-            itemListPage,
-            AdminRequestsPage(
-              rentals: rentalStore.rentals,
-              onApprove: _approve,
-              onReject: _reject,
-            ),
-            AdminReturnsPage(
-              rentals: rentalStore.rentals,
-              onReturn: _markReturned,
-            ),
-            AdminMyPage(
-              items: rentalStore.items,
-              rentals: rentalStore.rentals,
-              notificationsEnabled: notificationsEnabled,
-              onNotificationsChanged: (value) {
-                setState(() => notificationsEnabled = value);
-              },
-              onOpenItems: _openItemManagement,
-              onOpenRequests: () => setState(() => selectedIndex = 1),
-              onOpenReturns: () => setState(() => selectedIndex = 2),
-              onLogout: _logout,
-            ),
-          ];
-          titles = ['물품 목록', '예약 승인', '반납 관리', '마이페이지'];
-          destinations = [
-            const NavigationDestination(
-              icon: Icon(Icons.inventory_2_outlined),
-              selectedIcon: Icon(Icons.inventory_2),
-              label: '물품 목록',
-            ),
-            NavigationDestination(
-              icon: Badge(
-                isLabelVisible: pendingCount > 0,
-                label: Text('$pendingCount'),
-                child: const Icon(Icons.fact_check_outlined),
-              ),
-              selectedIcon: Badge(
-                isLabelVisible: pendingCount > 0,
-                label: Text('$pendingCount'),
-                child: const Icon(Icons.fact_check),
-              ),
-              label: '예약 승인',
-            ),
-            const NavigationDestination(
-              icon: Icon(Icons.swap_horiz_outlined),
-              selectedIcon: Icon(Icons.swap_horiz),
-              label: '반납 관리',
-            ),
-            const NavigationDestination(
-              icon: Icon(Icons.person_outline),
-              selectedIcon: Icon(Icons.person),
-              label: '마이페이지',
-            ),
-          ];
-        } else {
-          pages = [
-            itemListPage,
-            MyRentalsPage(
-              rentals: rentalStore.rentals,
-              studentId: widget.studentId,
-              onCancel: _cancelRequest,
-            ),
-            MyPage(
-              studentId: widget.studentId,
-              rentals: rentalStore.rentals,
-              notificationsEnabled: notificationsEnabled,
-              onNotificationsChanged: (value) {
-                setState(() => notificationsEnabled = value);
-              },
-              onViewAll: () => setState(() => selectedIndex = 1),
-              onLogout: _logout,
-            ),
-          ];
-          titles = ['물품 목록', '예약 내역', '마이페이지'];
-          destinations = const [
-            NavigationDestination(
-              icon: Icon(Icons.inventory_2_outlined),
-              selectedIcon: Icon(Icons.inventory_2),
-              label: '물품 목록',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.assignment_outlined),
-              selectedIcon: Icon(Icons.assignment),
-              label: '예약 내역',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.person_outline),
-              selectedIcon: Icon(Icons.person),
-              label: '마이페이지',
-            ),
-          ];
-        }
+        final tabs = widget.isAdmin ? _adminTabs() : _studentTabs();
+        if (selectedIndex >= tabs.length) selectedIndex = 0;
+        final current = tabs[selectedIndex];
 
         return Scaffold(
           appBar: AppBar(
-            title: Text(titles[selectedIndex]),
-            backgroundColor: const Color(0xFFF5F7FC),
+            title: Text(current.title),
+            backgroundColor: AppColors.background,
             actions: [
               Center(
                 child: Text(
-                  widget.isAdmin ? '관리자' : '학번 ${widget.studentId}',
+                  widget.isAdmin ? '관리자' : '학번 ${widget.userId}',
                   style: const TextStyle(fontSize: 12),
                 ),
-              ),
-              IconButton(
-                tooltip: '알림',
-                icon: Badge(
-                  isLabelVisible: unreadCount > 0,
-                  label: Text('$unreadCount'),
-                  child: const Icon(Icons.notifications_outlined),
-                ),
-                onPressed: _openNotifications,
               ),
               IconButton(
                 tooltip: '로그아웃',
@@ -277,13 +190,20 @@ class _HomePageState extends State<HomePage> {
               const SizedBox(width: 4),
             ],
           ),
-          body: pages[selectedIndex],
+          body: current.page,
           bottomNavigationBar: NavigationBar(
             selectedIndex: selectedIndex,
             onDestinationSelected: (index) {
               setState(() => selectedIndex = index);
             },
-            destinations: destinations,
+            destinations: [
+              for (final t in tabs)
+                NavigationDestination(
+                  icon: _tabIcon(t.icon, t.badge),
+                  selectedIcon: _tabIcon(t.selectedIcon, t.badge),
+                  label: t.label,
+                ),
+            ],
           ),
         );
       },

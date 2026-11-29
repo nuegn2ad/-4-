@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'pages/login_page.dart';
+import 'theme/colors.dart';
 
 class RentalApp extends StatelessWidget {
   const RentalApp({super.key});
@@ -9,26 +11,21 @@ class RentalApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: '대학교 공용물품 대여 서비스',
+      title: '학교 물품 대여 시스템',
+      locale: const Locale('ko', 'KR'),
+      supportedLocales: const [
+        Locale('ko', 'KR'),
+        Locale('en', 'US'),
+      ],
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF039BE5),
-        ),
+        colorScheme: ColorScheme.fromSeed(seedColor: AppColors.primary),
         useMaterial3: true,
       ),
-      // 웹처럼 넓은 화면에서도 앱이 폰 너비로 가운데에 표시되도록 제한합니다.
-      builder: (context, child) {
-        return ColoredBox(
-          color: const Color(0xFFE9F3F9),
-          child: Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 560),
-              child: child,
-            ),
-          ),
-        );
-      },
       home: const LoginPage(),
     );
   }

@@ -1,201 +1,142 @@
 import 'package:flutter/material.dart';
 
+import '../data/rental_store.dart';
 import '../models/rental_record.dart';
+import '../theme/colors.dart';
+import '../utils/date_format.dart';
+import '../widgets/confirm_dialog.dart';
+import '../widgets/status_badge.dart';
 
-/// 관리자: 승인된 예약의 대여 현황을 보고 반납을 확인하는 화면
 class AdminReturnsPage extends StatelessWidget {
-  const AdminReturnsPage({
-    super.key,
-    required this.rentals,
-    required this.onReturn,
-  });
+  const AdminReturnsPage({super.key});
 
-  final List<RentalRecord> rentals;
-  final void Function(RentalRecord) onReturn;
-
-  String _date(DateTime d) =>
-      '${d.year}.${d.month.toString().padLeft(2, '0')}.'
-      '${d.day.toString().padLeft(2, '0')}';
-
-  Color _statusColor(RentalStatus status) {
-    switch (status) {
-      case RentalStatus.pending:
-        return Colors.orange.shade800;
-      case RentalStatus.reserved:
-        return Colors.blue.shade700;
-      case RentalStatus.renting:
-        return Colors.indigo.shade700;
-      case RentalStatus.overdue:
-        return Colors.red.shade700;
-      case RentalStatus.returned:
-        return Colors.green.shade700;
-      case RentalStatus.rejected:
-        return Colors.red.shade700;
-      case RentalStatus.cancelled:
-        return Colors.grey.shade700;
-    }
-  }
-
-  int _rank(RentalStatus status) {
-    switch (status) {
-      case RentalStatus.overdue:
-        return 0;
-      case RentalStatus.renting:
-        return 1;
-      default:
-        return 2;
-    }
-  }
-
-  Future<bool> _confirm(
-    BuildContext context, {
-    required String title,
-    required String message,
-  }) async {
-    final result = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(title),
-        content: Text(message),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('아니오'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('예'),
-          ),
-        ],
-      ),
+  Future<void> _return(BuildContext context, RentalRecord r) async {
+    final ok = await showConfirmDialog(
+      context,
+      title: '반납 처리',
+      message: '${r.studentId} 학생의 "${r.itemName}" ${r.quantity}개를 반납 처리할까요?',
+      confirmText: '반납 처리',
     );
-    return result == true;
+    if (!ok || !context.mounted) return;
+
+    final done = rentalStore.processReturn(r);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(done ? '반납 처리했습니다.' : '처리할 수 없는 상태입니다.')),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    // 승인된 건만 표시: 연체 → 대여중 → 예약 확정 순
-    final list = rentals
-        .where((r) => r.stage == RentalStage.approved)
+    final out = rentalStore.rentals.where((r) => r.isOut).toList()
+      ..sort((a, b) => a.returnDate.compareTo(b.returnDate));
+    final upcoming = rentalStore.rentals
+        .where((r) => r.status == RentalStatus.reserved)
         .toList()
-      ..sort((a, b) {
-        final byRank = _rank(a.status).compareTo(_rank(b.status));
-        if (byRank != 0) return byRank;
-        return a.returnDate.compareTo(b.returnDate);
-      });
+      ..sort((a, b) => a.startDate.compareTo(b.startDate));
 
-    if (list.isEmpty) {
+    if (out.isEmpty && upcoming.isEmpty) {
       return const Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.swap_horiz, size: 64, color: Colors.grey),
+            Icon(Icons.assignment_turned_in_outlined,
+                size: 64, color: Colors.grey),
             SizedBox(height: 12),
-            Text('처리할 대여·반납 내역이 없습니다.'),
+            Text('반납을 기다리는 물품이 없습니다.'),
           ],
         ),
       );
     }
 
-    final today = DateUtils.dateOnly(DateTime.now());
+    final today = dateOnly(DateTime.now());
 
-    return ListView.builder(
+    return ListView(
       padding: const EdgeInsets.all(16),
-      itemCount: list.length,
-      itemBuilder: (context, index) {
-        final r = list[index];
-        final status = r.status;
-        final color = _statusColor(status);
-        final canReturn =
-            status == RentalStatus.renting || status == RentalStatus.overdue;
-        final overdueDays =
-            today.difference(DateUtils.dateOnly(r.returnDate)).inDays;
-
-        return Card(
-          margin: const EdgeInsets.only(bottom: 12),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
+      children: [
+        Text(
+          '대여 중 ${out.length}건 (반납 예정일이 빠른 순)',
+          style: const TextStyle(fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 12),
+        if (out.isEmpty)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 12),
+            child: Text('현재 대여 중인 물품이 없습니다.'),
+          ),
+        for (final r in out)
+          Card(
+            margin: const EdgeInsets.only(bottom: 12),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          r.itemName,
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                      StatusBadge(r.status),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text('대여자: ${r.studentId}'),
+                  Text('수량: ${r.quantity}개'),
+                  Text(
+                    '기간: ${formatDate(r.startDate)} ~ ${formatDate(r.returnDate)}',
+                  ),
+                  if (r.status == RentalStatus.overdue)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
                       child: Text(
-                        r.itemName,
+                        '연체 ${today.difference(dateOnly(r.returnDate)).inDays}일',
                         style: const TextStyle(
-                          fontSize: 18,
+                          color: AppColors.danger,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
                     ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: color.withAlpha(32),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        status.label,
-                        style: TextStyle(
-                          color: color,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Text('신청자: 학번 ${r.studentId}'),
-                Text('수량: ${r.quantity}개'),
-                Text(
-                  '대여 기간: ${_date(r.startDate)} ~ ${_date(r.returnDate)}',
-                ),
-                if (status == RentalStatus.overdue && overdueDays > 0)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                      '연체 $overdueDays일째',
-                      style: TextStyle(
-                        color: Colors.red.shade700,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                if (status == RentalStatus.reserved)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 4),
-                    child: Text(
-                      '대여 시작일 전입니다.',
-                      style: TextStyle(color: Colors.black54),
-                    ),
-                  ),
-                if (canReturn) ...[
                   const SizedBox(height: 12),
-                  FilledButton.icon(
-                    onPressed: () async {
-                      final ok = await _confirm(
-                        context,
-                        title: '반납 확인',
-                        message:
-                            '학번 ${r.studentId}의 "${r.itemName}" ${r.quantity}개를 '
-                            '반납 처리할까요?',
-                      );
-                      if (ok) onReturn(r);
-                    },
-                    icon: const Icon(Icons.assignment_return),
-                    label: const Text('반납 확인'),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: () => _return(context, r),
+                      icon: const Icon(Icons.assignment_return),
+                      label: const Text('반납 처리'),
+                    ),
                   ),
                 ],
-              ],
+              ),
             ),
           ),
-        );
-      },
+        const SizedBox(height: 12),
+        Text(
+          '대여 예정 ${upcoming.length}건 (승인 완료, 시작 전)',
+          style: const TextStyle(fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 12),
+        if (upcoming.isEmpty) const Text('대여 예정인 건이 없습니다.'),
+        for (final r in upcoming)
+          Card(
+            margin: const EdgeInsets.only(bottom: 12),
+            child: ListTile(
+              title: Text(
+                '${r.itemName} ${r.quantity}개',
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+              subtitle: Text(
+                '${r.studentId} · ${formatDate(r.startDate)} ~ ${formatDate(r.returnDate)}',
+              ),
+              trailing: StatusBadge(r.status),
+            ),
+          ),
+      ],
     );
   }
 }

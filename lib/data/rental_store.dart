@@ -1,20 +1,24 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/rental_item.dart';
 import '../models/rental_record.dart';
 import '../utils/date_format.dart';
+import 'accounts.dart';
 import 'initial_items.dart';
+import 'notifications.dart';
 import 'rental_policy.dart';
 
-/// 앱 전체에서 공유하는 물품/대여 데이터 저장소
+/// 앱 전체에서 공유하는 물품/대여/알림 데이터 저장소
 class RentalStore extends ChangeNotifier {
-  static const _storageKey = 'rental_store_v1';
+  static const _storageKey = 'rental_store_v2';
 
   final List<RentalItem> items = createInitialItems();
   final List<RentalRecord> rentals = [];
+  final List<AppNotification> notifications = [];
 
   // ───────── 기간별 재고 계산 ─────────
 
@@ -48,29 +52,12 @@ class RentalStore extends ChangeNotifier {
     return availableFor(item, today, today);
   }
 
-  /// 현재 대여 중인 수량 (대여중 + 연체)
-  int rentingQty(RentalItem item) {
-    var qty = 0;
-    for (final r in rentals) {
-      if (r.item != item) continue;
-      if (r.status == RentalStatus.renting ||
-          r.status == RentalStatus.overdue) {
-        qty += r.quantity;
-      }
-    }
-    return qty;
-  }
-
-  /// 앞으로 예약 가능한 기간 전체에서 가장 많이 점유되는 수량
-  /// (전체 수량을 이보다 적게 줄이면 이미 받은 예약을 지킬 수 없습니다.)
-  int peakUsed(RentalItem item) {
+  /// 앞으로 400일 동안 가장 많이 신청된 수량 (전체 수량을 줄일 때 확인용)
+  int peakCommitted(RentalItem item) {
     final today = dateOnly(DateTime.now());
-    final last = addDays(
-      today,
-      RentalPolicy.maxAdvanceDays + RentalPolicy.maxDays,
-    );
+    final limit = addDays(today, 400);
     var peak = 0;
-    for (var d = today; !d.isAfter(last); d = addDays(d, 1)) {
+    for (var d = today; !d.isAfter(limit); d = addDays(d, 1)) {
       final used = usedOn(item, d);
       if (used > peak) peak = used;
     }
@@ -87,6 +74,10 @@ class RentalStore extends ChangeNotifier {
     required DateTime returnDate,
     required String studentId,
   }) {
+    if (studentId == adminName) {
+      return '관리자 계정으로는 예약할 수 없습니다. 학생 계정을 사용해 주세요.';
+    }
+
     final today = dateOnly(DateTime.now());
 
     if (startDate.isBefore(today)) {
@@ -153,71 +144,167 @@ class RentalStore extends ChangeNotifier {
       studentId: studentId,
     );
     rentals.add(record);
+    _notify(
+      adminName,
+      '새 예약 신청이 들어왔습니다',
+      '$studentId · ${item.name} $quantity개 · '
+          '${formatDate(startDate)} ~ ${formatDate(returnDate)}',
+    );
     notifyListeners();
     return record;
   }
 
-  /// 승인 대기 중인 신청 취소 (재고는 기간 계산으로 자동 복구)
+  /// 신청 취소 (승인 대기, 또는 승인됐지만 시작일 전)
   bool cancelRequest(RentalRecord record) {
-    if (record.stage != RentalStage.pending) return false;
+    if (!record.canCancel) return false;
+
+    final wasApproved = record.stage == RentalStage.approved;
     record.stage = RentalStage.cancelled;
+    _notify(
+      adminName,
+      wasApproved ? '확정된 예약이 취소되었습니다' : '예약 신청이 취소되었습니다',
+      '${record.studentId} · ${record.itemName} ${record.quantity}개',
+    );
     notifyListeners();
     return true;
   }
 
   // ───────── 관리자 기능 ─────────
 
-  /// 승인 대기 → 승인
+  /// 신청 승인
   bool approve(RentalRecord record) {
     if (record.stage != RentalStage.pending) return false;
+
     record.stage = RentalStage.approved;
+    record.decidedAt = DateTime.now();
+    _notify(
+      record.studentId,
+      '예약이 승인되었습니다',
+      '${record.itemName} ${record.quantity}개 · '
+          '${formatDate(record.startDate)} ~ ${formatDate(record.returnDate)}',
+    );
     notifyListeners();
     return true;
   }
 
-  /// 승인 대기 → 거절 (재고는 기간 계산으로 자동 복구)
-  bool reject(RentalRecord record) {
+  /// 신청 거절 (사유 포함)
+  bool reject(RentalRecord record, String reason) {
     if (record.stage != RentalStage.pending) return false;
+
+    final text = reason.trim().isEmpty ? '사유가 입력되지 않았습니다.' : reason.trim();
     record.stage = RentalStage.rejected;
+    record.rejectReason = text;
+    record.decidedAt = DateTime.now();
+    _notify(
+      record.studentId,
+      '예약이 거절되었습니다',
+      '${record.itemName} ${record.quantity}개 · 사유: $text',
+    );
     notifyListeners();
     return true;
   }
 
-  /// 반납 확인: 승인된 건(대여중·연체 모두)을 반납 완료로 변경
-  bool markReturned(RentalRecord record) {
-    if (record.stage != RentalStage.approved) return false;
+  /// 반납 처리
+  bool processReturn(RentalRecord record) {
+    if (record.stage != RentalStage.approved || !record.isOut) return false;
+
     record.stage = RentalStage.returned;
+    record.returnedAt = DateTime.now();
+    _notify(
+      record.studentId,
+      '반납이 완료되었습니다',
+      '${record.itemName} ${record.quantity}개 반납이 처리되었습니다.',
+    );
     notifyListeners();
     return true;
   }
 
   // ───────── 물품 관리 ─────────
 
+  String? validateItemName(String name, {RentalItem? except}) {
+    final n = name.trim();
+    if (n.isEmpty) return '물품 이름을 입력해 주세요.';
+    if (items.any((i) => i != except && i.name == n)) {
+      return '이미 같은 이름의 물품이 있습니다.';
+    }
+    return null;
+  }
+
+  String? validateTotal(RentalItem? item, int? total) {
+    if (total == null || total < 0) return '전체 수량은 0 이상의 숫자로 입력해 주세요.';
+    if (item != null) {
+      final peak = peakCommitted(item);
+      if (total < peak) {
+        return '이미 신청된 수량(최대 $peak개)보다 적게 줄일 수 없습니다.';
+      }
+    }
+    return null;
+  }
+
   void addItem(RentalItem item) {
     items.add(item);
     notifyListeners();
   }
 
-  void removeItem(RentalItem item) {
-    items.remove(item);
-    notifyListeners();
-  }
-
-  void changeTotal(RentalItem item, int total) {
-    item.total = total;
-    notifyListeners();
-  }
-
-  /// 물품 설명과 특이사항 수정
-  void updateItemInfo(
+  void updateItem(
     RentalItem item, {
+    required String name,
     required String description,
+    required int total,
     required String note,
   }) {
-    item.description = description;
-    item.note = note;
+    item.name = name.trim();
+    item.description = description.trim();
+    item.total = total;
+    item.note = note.trim();
     notifyListeners();
   }
+
+  /// 진행 중인 신청이 있으면 삭제하지 않고 false를 돌려줍니다.
+  bool removeItem(RentalItem item) {
+    if (rentals.any((r) => r.item == item && r.occupiesStock)) return false;
+    rentals.removeWhere((r) => r.item == item);
+    items.remove(item);
+    notifyListeners();
+    return true;
+  }
+
+  bool hasHistory(RentalItem item) => rentals.any((r) => r.item == item);
+
+  // ───────── 알림 ─────────
+
+  List<AppNotification> notificationsFor(String userId) {
+    final list = notifications.where((n) => n.userId == userId).toList();
+    list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return list;
+  }
+
+  int unreadCount(String userId) =>
+      notifications.where((n) => n.userId == userId && !n.read).length;
+
+  void markRead(AppNotification n) {
+    if (n.read) return;
+    n.read = true;
+    notifyListeners();
+  }
+
+  void markAllRead(String userId) {
+    for (final n in notifications) {
+      if (n.userId == userId) n.read = true;
+    }
+    notifyListeners();
+  }
+
+  void _notify(String userId, String title, String body) {
+    notifications.add(
+      AppNotification(userId: userId, title: title, body: body),
+    );
+  }
+
+  // ───────── 통계 ─────────
+
+  int countWhere(bool Function(RentalRecord) test) =>
+      rentals.where(test).length;
 
   // ───────── 저장 / 불러오기 ─────────
 
@@ -229,6 +316,7 @@ class RentalStore extends ChangeNotifier {
               'description': i.description,
               'total': i.total,
               'note': i.note,
+              'icon': itemIconChoices.indexOf(i.icon),
             },
         ],
         'rentals': [
@@ -241,8 +329,12 @@ class RentalStore extends ChangeNotifier {
               'studentId': r.studentId,
               'stage': r.stage.name,
               'requestedAt': r.requestedAt.toIso8601String(),
+              'decidedAt': r.decidedAt?.toIso8601String(),
+              'returnedAt': r.returnedAt?.toIso8601String(),
+              'rejectReason': r.rejectReason,
             },
         ],
+        'notifications': [for (final n in notifications) n.toJson()],
       };
 
   Future<void> load() async {
@@ -252,9 +344,6 @@ class RentalStore extends ChangeNotifier {
       if (raw == null) return;
 
       final data = jsonDecode(raw) as Map<String, dynamic>;
-      final iconByName = {
-        for (final i in createInitialItems()) i.name: i.icon,
-      };
 
       final loadedItems = <RentalItem>[
         for (final e in data['items'] as List)
@@ -262,9 +351,8 @@ class RentalStore extends ChangeNotifier {
             name: e['name'] as String,
             description: e['description'] as String,
             total: e['total'] as int,
-            icon: iconByName[e['name']] ?? Icons.inventory_2_outlined,
-            // 예전에 저장된 데이터에는 note가 없으므로 빈 글자로 처리합니다.
             note: (e['note'] as String?) ?? '',
+            icon: _iconFromIndex((e['icon'] as int?) ?? -1),
           ),
       ];
 
@@ -282,9 +370,21 @@ class RentalStore extends ChangeNotifier {
             studentId: e['studentId'] as String,
             stage: RentalStage.values.byName(e['stage'] as String),
             requestedAt: DateTime.parse(e['requestedAt'] as String),
+            decidedAt: e['decidedAt'] == null
+                ? null
+                : DateTime.parse(e['decidedAt'] as String),
+            returnedAt: e['returnedAt'] == null
+                ? null
+                : DateTime.parse(e['returnedAt'] as String),
+            rejectReason: (e['rejectReason'] as String?) ?? '',
           ),
         );
       }
+
+      final loadedNotifications = <AppNotification>[
+        for (final e in (data['notifications'] as List? ?? []))
+          AppNotification.fromJson(e as Map<String, dynamic>),
+      ];
 
       items
         ..clear()
@@ -292,16 +392,29 @@ class RentalStore extends ChangeNotifier {
       rentals
         ..clear()
         ..addAll(loadedRentals);
-    } catch (_) {
-      // 저장된 데이터가 깨졌으면 기본 데이터로 시작합니다.
+      notifications
+        ..clear()
+        ..addAll(loadedNotifications);
+    } catch (e, stack) {
+      debugPrint('저장된 데이터를 불러오지 못했습니다: $e');
+      debugPrint('$stack');
     }
+  }
+
+  IconData _iconFromIndex(int index) {
+    if (index >= 0 && index < itemIconChoices.length) {
+      return itemIconChoices[index];
+    }
+    return Icons.inventory_2_outlined;
   }
 
   Future<void> _save() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_storageKey, jsonEncode(_toJson()));
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('데이터를 저장하지 못했습니다: $e');
+    }
   }
 
   /// 시연용: 모든 데이터를 처음 상태로 되돌립니다.
@@ -310,6 +423,7 @@ class RentalStore extends ChangeNotifier {
       ..clear()
       ..addAll(createInitialItems());
     rentals.clear();
+    notifications.clear();
     notifyListeners();
   }
 

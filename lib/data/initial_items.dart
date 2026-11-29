@@ -2,6 +2,25 @@ import 'package:flutter/material.dart';
 
 import '../models/rental_item.dart';
 
+/// 물품 아이콘 목록 (저장할 때 이 목록의 번호로 기억합니다)
+const List<IconData> itemIconChoices = [
+  Icons.sports_basketball,
+  Icons.air,
+  Icons.campaign,
+  Icons.sports_soccer,
+  Icons.sports_volleyball,
+  Icons.checkroom,
+  Icons.camera_alt,
+  Icons.calculate,
+  Icons.flag,
+  Icons.videocam,
+  Icons.sports_tennis,
+  Icons.medical_services,
+  Icons.science,
+  Icons.weekend,
+  Icons.inventory_2_outlined,
+];
+
 /// 앱 시작 시 사용하는 기본 물품 목록
 List<RentalItem> createInitialItems() {
   return [
@@ -16,12 +35,14 @@ List<RentalItem> createInitialItems() {
       description: '농구공, 축구공 등 각종 공에 공기를 주입하는 도구입니다.',
       total: 3,
       icon: Icons.air,
+      note: '바늘(노즐)을 분실하지 않도록 주의해 주세요.',
     ),
     RentalItem(
       name: '천막',
       description: '야외 행사와 체육 활동에 사용하는 천막입니다.',
       total: 2,
       icon: Icons.campaign,
+      note: '비에 젖었다면 말려서 반납해 주세요.',
     ),
     RentalItem(
       name: '축구공',
@@ -76,6 +97,7 @@ List<RentalItem> createInitialItems() {
       description: '수업, 회의 및 팀 프로젝트 발표에 사용하는 장비입니다.',
       total: 2,
       icon: Icons.videocam,
+      note: '전원 케이블과 리모컨을 함께 반납해 주세요.',
     ),
     RentalItem(
       name: '셔틀콕',
@@ -88,6 +110,7 @@ List<RentalItem> createInitialItems() {
       description: '체육 활동 및 행사에서 사용하는 응급처치 용품함입니다.',
       total: 2,
       icon: Icons.medical_services,
+      note: '사용한 소모품이 있으면 반납할 때 알려 주세요.',
     ),
     RentalItem(
       name: '실험가운',

@@ -16,6 +16,6 @@ class RentalItem {
   int total;
   IconData icon;
 
-  /// 특이사항 (관리자가 입력하는 선택 항목)
+  /// 특이사항 (학생에게 상세 화면에서 보여 줍니다)
   String note;
 }

@@ -1,27 +1,16 @@
 import 'package:flutter/material.dart';
 
+import '../data/rental_store.dart';
 import '../models/rental_record.dart';
+import '../theme/colors.dart';
 import '../utils/date_format.dart';
-
-/// 반납까지 남은 기간 표시 정보 (D-day 배지 + 색상)
-class _DueInfo {
-  const _DueInfo(this.label, this.color);
-
-  final String label;
-  final Color color;
-}
+import '../widgets/confirm_dialog.dart';
+import '../widgets/status_badge.dart';
 
 class MyRentalsPage extends StatefulWidget {
-  const MyRentalsPage({
-    super.key,
-    required this.rentals,
-    required this.studentId,
-    required this.onCancel,
-  });
+  const MyRentalsPage({super.key, required this.studentId});
 
-  final List<RentalRecord> rentals;
   final String studentId;
-  final void Function(RentalRecord) onCancel;
 
   @override
   State<MyRentalsPage> createState() => _MyRentalsPageState();
@@ -31,11 +20,6 @@ class _MyRentalsPageState extends State<MyRentalsPage> {
   int filterIndex = 0;
 
   static const filterLabels = ['전체', '승인 대기', '진행중', '종료'];
-
-  // 남은 기간 색상 (여유 / 임박 / 당일·연체)
-  static const Color _safeColor = Color(0xFF2E9E5B);
-  static const Color _soonColor = Color(0xFFE67E00);
-  static const Color _urgentColor = Colors.red;
 
   bool _matches(int index, RentalStatus s) {
     switch (index) {
@@ -52,44 +36,6 @@ class _MyRentalsPageState extends State<MyRentalsPage> {
       default:
         return true;
     }
-  }
-
-  Color _statusColor(RentalStatus status) {
-    switch (status) {
-      case RentalStatus.pending:
-        return const Color(0xFFB26A00);
-      case RentalStatus.reserved:
-        return const Color(0xFF3157D5);
-      case RentalStatus.renting:
-        return const Color(0xFF2E9E5B);
-      case RentalStatus.overdue:
-        return Colors.red;
-      case RentalStatus.returned:
-        return Colors.grey;
-      case RentalStatus.rejected:
-        return const Color(0xFFE57373);
-      case RentalStatus.cancelled:
-        return Colors.grey;
-    }
-  }
-
-  /// 진행 중인 건(예약 확정·대여중·연체)만 남은 기간을 표시합니다.
-  _DueInfo? _dueInfo(RentalStatus status, int daysLeft) {
-    final active = status == RentalStatus.reserved ||
-        status == RentalStatus.renting ||
-        status == RentalStatus.overdue;
-    if (!active) return null;
-
-    if (daysLeft < 0) {
-      return _DueInfo('연체 ${-daysLeft}일', _urgentColor);
-    }
-    if (daysLeft == 0) {
-      return const _DueInfo('오늘 반납', _urgentColor);
-    }
-    if (daysLeft <= 2) {
-      return _DueInfo('D-$daysLeft', _soonColor);
-    }
-    return _DueInfo('D-$daysLeft', _safeColor);
   }
 
   String _description(RentalStatus status, int daysLeft) {
@@ -111,70 +57,39 @@ class _MyRentalsPageState extends State<MyRentalsPage> {
     }
   }
 
-  Future<void> _confirmCancel(RentalRecord rental) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('신청 취소'),
-        content: Text(
-          '"${rental.itemName}" ${rental.quantity}개 예약 신청을 취소할까요?\n'
+  Future<void> _cancel(RentalRecord rental) async {
+    final reserved = rental.stage == RentalStage.approved;
+    final ok = await showConfirmDialog(
+      context,
+      title: reserved ? '예약 취소' : '신청 취소',
+      message: '"${rental.itemName}" ${rental.quantity}개를 취소할까요?\n'
           '취소하면 수량이 복구됩니다.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('닫기'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('신청 취소'),
-          ),
-        ],
-      ),
+      confirmText: '취소하기',
+      cancelText: '닫기',
+      danger: true,
     );
+    if (!ok || !mounted) return;
 
-    if (ok == true) {
-      widget.onCancel(rental);
-    }
-  }
-
-  Widget _badge(String text, Color color, {double fontSize = 13}) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Text(
-        text,
-        style: TextStyle(
-          color: color,
-          fontWeight: FontWeight.bold,
-          fontSize: fontSize,
-        ),
+    final done = rentalStore.cancelRequest(rental);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(done ? '취소되었습니다.' : '이미 처리되어 취소할 수 없습니다.'),
       ),
     );
   }
 
   Widget _buildCard(RentalRecord rental) {
     final status = rental.status;
-    final color = _statusColor(status);
-    final today = DateUtils.dateOnly(DateTime.now());
-    final daysLeft =
-        DateUtils.dateOnly(rental.returnDate).difference(today).inDays;
-    final due = _dueInfo(status, daysLeft);
+    final color = statusColor(status);
+    final today = dateOnly(DateTime.now());
+    final daysLeft = dateOnly(rental.returnDate).difference(today).inDays;
 
-    // 반납이 임박했거나 연체이면 카드 테두리로도 눈에 띄게 표시
-    final highlight = due != null && due.color != _safeColor;
+    final showReminder = status == RentalStatus.reserved ||
+        status == RentalStatus.renting ||
+        status == RentalStatus.overdue;
 
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: highlight
-            ? BorderSide(color: due.color, width: 1.5)
-            : BorderSide.none,
-      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -191,24 +106,10 @@ class _MyRentalsPageState extends State<MyRentalsPage> {
                     ),
                   ),
                 ),
-                _badge(status.label, color),
+                StatusBadge(status),
               ],
             ),
-            if (due != null) ...[
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Icon(Icons.timer_outlined, size: 18, color: due.color),
-                  const SizedBox(width: 6),
-                  Text(
-                    '반납까지 ',
-                    style: TextStyle(color: due.color, fontSize: 13),
-                  ),
-                  _badge(due.label, due.color, fontSize: 14),
-                ],
-              ),
-            ],
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             Text('수량: ${rental.quantity}개'),
             Text('대여 시작일: ${formatDate(rental.startDate)}'),
             Text('반납 예정일: ${formatDate(rental.returnDate)}'),
@@ -223,15 +124,50 @@ class _MyRentalsPageState extends State<MyRentalsPage> {
                 fontSize: 13,
               ),
             ),
-            if (status == RentalStatus.pending) ...[
+            if (status == RentalStatus.rejected)
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(top: 8),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: AppColors.dangerSoft,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  '거절 사유: ${rental.rejectReason}',
+                  style: const TextStyle(fontSize: 13),
+                ),
+              ),
+            if (rental.canCancel) ...[
               const SizedBox(height: 12),
               OutlinedButton.icon(
-                onPressed: () => _confirmCancel(rental),
+                onPressed: () => _cancel(rental),
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: Colors.red,
+                  foregroundColor: AppColors.danger,
                 ),
                 icon: const Icon(Icons.cancel_outlined),
-                label: const Text('신청 취소'),
+                label: Text(
+                  rental.stage == RentalStage.approved ? '예약 취소' : '신청 취소',
+                ),
+              ),
+            ],
+            if (showReminder) ...[
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: () {
+                  final message = daysLeft < 0
+                      ? '반납 예정일이 지났습니다.'
+                      : daysLeft == 0
+                          ? '알림 시뮬레이션: 오늘은 반납 예정일입니다!'
+                          : daysLeft == 1
+                              ? '알림 시뮬레이션: 내일 반납 예정입니다!'
+                              : '알림 시뮬레이션: 반납까지 $daysLeft일 남았습니다.';
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(message)),
+                  );
+                },
+                icon: const Icon(Icons.notifications_active_outlined),
+                label: const Text('반납 알림 테스트'),
               ),
             ],
           ],
@@ -242,8 +178,8 @@ class _MyRentalsPageState extends State<MyRentalsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final mine = widget.rentals
-        .where((rental) => rental.studentId == widget.studentId)
+    final mine = rentalStore.rentals
+        .where((r) => r.studentId == widget.studentId)
         .toList()
         .reversed
         .toList();
@@ -270,11 +206,6 @@ class _MyRentalsPageState extends State<MyRentalsPage> {
     final filtered =
         mine.where((r) => _matches(filterIndex, r.status)).toList();
 
-    // '진행중' 탭은 반납일이 가까운 순서로 정렬해서 급한 것이 위에 오게 합니다.
-    if (filterIndex == 2) {
-      filtered.sort((a, b) => a.returnDate.compareTo(b.returnDate));
-    }
-
     return Column(
       children: [
         SizedBox(
@@ -299,9 +230,7 @@ class _MyRentalsPageState extends State<MyRentalsPage> {
               : ListView.builder(
                   padding: const EdgeInsets.all(16),
                   itemCount: filtered.length,
-                  itemBuilder: (context, index) {
-                    return _buildCard(filtered[index]);
-                  },
+                  itemBuilder: (context, index) => _buildCard(filtered[index]),
                 ),
         ),
       ],

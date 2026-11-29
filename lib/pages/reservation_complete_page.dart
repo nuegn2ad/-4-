@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/rental_record.dart';
+import '../theme/colors.dart';
 import '../utils/date_format.dart';
 
 class ReservationCompletePage extends StatelessWidget {
@@ -28,10 +29,10 @@ class ReservationCompletePage extends StatelessWidget {
         padding: const EdgeInsets.all(24),
         children: [
           const SizedBox(height: 12),
-          Icon(
+          const Icon(
             Icons.pending_actions_rounded,
             size: 88,
-            color: Theme.of(context).colorScheme.primary,
+            color: AppColors.primary,
           ),
           const SizedBox(height: 16),
           const Text(
@@ -72,17 +73,17 @@ class ReservationCompletePage extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: const Color(0xFFFFF4E0),
+              color: AppColors.warningSoft,
               borderRadius: BorderRadius.circular(12),
             ),
             child: const Row(
               children: [
-                Icon(Icons.hourglass_top_rounded, color: Color(0xFFB26A00)),
+                Icon(Icons.hourglass_top_rounded, color: AppColors.warning),
                 SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    '진행 상황은 "예약 내역"에서 확인할 수 있고, '
-                    '승인 전에는 신청을 취소할 수 있습니다.',
+                    '진행 상황은 "내 대여 내역"과 알림에서 확인할 수 있고, '
+                    '시작일 전까지는 신청을 취소할 수 있습니다.',
                     style: TextStyle(fontSize: 13),
                   ),
                 ),
@@ -98,7 +99,7 @@ class ReservationCompletePage extends StatelessWidget {
                 onViewRentals();
               },
               icon: const Icon(Icons.assignment),
-              label: const Text('예약 내역 보기'),
+              label: const Text('내 대여 내역 보기'),
             ),
           ),
           const SizedBox(height: 12),
@@ -130,10 +131,7 @@ class _InfoRow extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(label, style: const TextStyle(color: Colors.black54)),
-          Text(
-            value,
-            style: const TextStyle(fontWeight: FontWeight.bold),
-          ),
+          Text(value, style: const TextStyle(fontWeight: FontWeight.bold)),
         ],
       ),
     );

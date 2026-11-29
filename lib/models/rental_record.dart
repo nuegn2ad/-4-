@@ -35,6 +35,11 @@ extension RentalStatusLabel on RentalStatus {
   }
 }
 
+DateTime _today() {
+  final n = DateTime.now();
+  return DateTime(n.year, n.month, n.day);
+}
+
 class RentalRecord {
   RentalRecord({
     required this.item,
@@ -44,6 +49,9 @@ class RentalRecord {
     required this.studentId,
     this.stage = RentalStage.pending,
     DateTime? requestedAt,
+    this.decidedAt,
+    this.returnedAt,
+    this.rejectReason = '',
   }) : requestedAt = requestedAt ?? DateTime.now();
 
   final RentalItem item;
@@ -53,6 +61,15 @@ class RentalRecord {
   String studentId;
   RentalStage stage;
   final DateTime requestedAt;
+
+  /// 승인 또는 거절된 시각
+  DateTime? decidedAt;
+
+  /// 반납 처리된 시각
+  DateTime? returnedAt;
+
+  /// 거절 사유
+  String rejectReason;
 
   String get itemName => item.name;
 
@@ -67,6 +84,19 @@ class RentalRecord {
   DateTime get occupiedUntil =>
       status == RentalStatus.overdue ? DateTime(9999, 12, 31) : returnDate;
 
+  /// 학생이 취소할 수 있는지 (승인 대기, 또는 승인됐지만 시작일 전)
+  bool get canCancel {
+    if (stage == RentalStage.pending) return true;
+    if (stage == RentalStage.approved) return _today().isBefore(startDate);
+    return false;
+  }
+
+  /// 지금 물품이 학생에게 나가 있는지 (대여중 또는 연체)
+  bool get isOut {
+    final s = status;
+    return s == RentalStatus.renting || s == RentalStatus.overdue;
+  }
+
   RentalStatus get status {
     switch (stage) {
       case RentalStage.pending:
@@ -78,8 +108,7 @@ class RentalRecord {
       case RentalStage.returned:
         return RentalStatus.returned;
       case RentalStage.approved:
-        final now = DateTime.now();
-        final today = DateTime(now.year, now.month, now.day);
+        final today = _today();
         if (today.isAfter(returnDate)) return RentalStatus.overdue;
         if (today.isBefore(startDate)) return RentalStatus.reserved;
         return RentalStatus.renting;

@@ -4,6 +4,13 @@ String formatDate(DateTime date) {
       '${date.day.toString().padLeft(2, '0')}';
 }
 
+/// 'YYYY.MM.DD HH:mm' 형식
+String formatDateTime(DateTime d) {
+  return '${formatDate(d)} '
+      '${d.hour.toString().padLeft(2, '0')}:'
+      '${d.minute.toString().padLeft(2, '0')}';
+}
+
 /// 시각을 제거하고 날짜만 남깁니다.
 DateTime dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../data/rental_policy.dart';
 import '../data/rental_store.dart';
 import '../models/rental_item.dart';
+import '../theme/colors.dart';
 import '../utils/date_format.dart';
 import 'reservation_complete_page.dart';
 
@@ -137,10 +138,7 @@ class _ReservationPageState extends State<ReservationPage> {
         children: [
           Text(
             widget.item.name,
-            style: const TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.bold,
-            ),
+            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 8),
           Text(
@@ -148,10 +146,7 @@ class _ReservationPageState extends State<ReservationPage> {
             '선택한 기간 신청 가능 수량 $available개',
           ),
           const SizedBox(height: 24),
-          const Text(
-            '대여 시작일',
-            style: TextStyle(fontWeight: FontWeight.bold),
-          ),
+          const Text('대여 시작일', style: TextStyle(fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
           OutlinedButton.icon(
             onPressed: () => chooseDate(true),
@@ -159,10 +154,7 @@ class _ReservationPageState extends State<ReservationPage> {
             label: Text(formatDate(startDate)),
           ),
           const SizedBox(height: 20),
-          const Text(
-            '반납 예정일',
-            style: TextStyle(fontWeight: FontWeight.bold),
-          ),
+          const Text('반납 예정일', style: TextStyle(fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
           OutlinedButton.icon(
             onPressed: () => chooseDate(false),
@@ -175,29 +167,21 @@ class _ReservationPageState extends State<ReservationPage> {
             style: const TextStyle(color: Colors.black54),
           ),
           const SizedBox(height: 24),
-          const Text(
-            '대여 수량',
-            style: TextStyle(fontWeight: FontWeight.bold),
-          ),
+          const Text('대여 수량', style: TextStyle(fontWeight: FontWeight.bold)),
           Row(
             children: [
               IconButton(
-                onPressed: quantity > 1
-                    ? () => setState(() => quantity--)
-                    : null,
+                onPressed:
+                    quantity > 1 ? () => setState(() => quantity--) : null,
                 icon: const Icon(Icons.remove_circle_outline),
               ),
               Text(
                 '$quantity개',
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                ),
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
               IconButton(
-                onPressed: quantity < maxQty
-                    ? () => setState(() => quantity++)
-                    : null,
+                onPressed:
+                    quantity < maxQty ? () => setState(() => quantity++) : null,
                 icon: const Icon(Icons.add_circle_outline),
               ),
               const SizedBox(width: 8),
@@ -213,18 +197,18 @@ class _ReservationPageState extends State<ReservationPage> {
               padding: const EdgeInsets.all(14),
               margin: const EdgeInsets.only(bottom: 16),
               decoration: BoxDecoration(
-                color: const Color(0xFFFFEBEB),
+                color: AppColors.dangerSoft,
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.error_outline, color: Colors.red),
+                  const Icon(Icons.error_outline, color: AppColors.danger),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       error,
                       style: const TextStyle(
-                        color: Colors.red,
+                        color: AppColors.danger,
                         fontSize: 13,
                       ),
                     ),
@@ -235,12 +219,12 @@ class _ReservationPageState extends State<ReservationPage> {
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: const Color(0xFFE8EEFF),
+              color: AppColors.primarySoft,
               borderRadius: BorderRadius.circular(12),
             ),
             child: const Row(
               children: [
-                Icon(Icons.info_outline, color: Color(0xFF3157D5)),
+                Icon(Icons.info_outline, color: AppColors.primary),
                 SizedBox(width: 10),
                 Expanded(
                   child: Text(
