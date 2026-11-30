@@ -9,6 +9,7 @@ class AppColors {
   static const Color warning = Color(0xFFB26A00);
   static const Color warningSoft = Color(0xFFFFF4E0);
   static const Color danger = Color(0xFFD32F2F);
+  static const Color dangerDark = Color(0xFF9B1C1C);
   static const Color dangerSoft = Color(0xFFFFEBEB);
   static const Color purple = Color(0xFF8E4EC6);
   static const Color muted = Colors.grey;

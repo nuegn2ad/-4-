@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../data/accounts.dart';
+import '../data/rental_store.dart';
 import '../theme/colors.dart';
 import 'home_page.dart';
+import 'signup_page.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -29,9 +31,9 @@ class _LoginPageState extends State<LoginPage> {
     final password = passwordController.text;
 
     final isAdmin = id == adminId && password == adminPassword;
-    final isStudent = studentAccounts[id] == password;
+    final user = rentalStore.authenticate(id, password);
 
-    if (isAdmin || isStudent) {
+    if (isAdmin || user != null) {
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(
@@ -45,6 +47,19 @@ class _LoginPageState extends State<LoginPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('학번 또는 비밀번호를 확인해 주세요.')),
       );
+    }
+  }
+
+  Future<void> _openSignUp() async {
+    final id = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(builder: (_) => const SignUpPage()),
+    );
+    if (id != null && mounted) {
+      setState(() {
+        idController.text = id;
+        passwordController.clear();
+      });
     }
   }
 
@@ -130,7 +145,12 @@ class _LoginPageState extends State<LoginPage> {
                       child: const Text('로그인', style: TextStyle(fontSize: 16)),
                     ),
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 8),
+                  TextButton(
+                    onPressed: _openSignUp,
+                    child: const Text('아직 계정이 없나요? 회원가입'),
+                  ),
+                  const SizedBox(height: 16),
                   const Card(
                     child: Padding(
                       padding: EdgeInsets.all(16),

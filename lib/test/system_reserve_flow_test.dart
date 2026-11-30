@@ -71,4 +71,4 @@ void main() {
     expect(rentalStore.rentals.single.stage, RentalStage.approved);
     expect(rentalStore.notificationsFor('2026001').isNotEmpty, isTrue);
   });
-}
+}g

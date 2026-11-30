@@ -229,7 +229,7 @@ class _ReservationPageState extends State<ReservationPage> {
                 Expanded(
                   child: Text(
                     '예약은 관리자 승인 후 확정됩니다.\n'
-                    '신청하면 수량이 먼저 확보되고, 취소하거나 거절되면 복구됩니다.',
+                    '신청하면 수량이 먼저 확보되고, 취소하거나 반려되면 복구됩니다.',
                     style: TextStyle(fontSize: 13),
                   ),
                 ),

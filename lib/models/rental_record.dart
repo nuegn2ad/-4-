@@ -28,7 +28,7 @@ extension RentalStatusLabel on RentalStatus {
       case RentalStatus.returned:
         return '반납완료';
       case RentalStatus.rejected:
-        return '거절됨';
+        return '반려됨';
       case RentalStatus.cancelled:
         return '취소됨';
     }
@@ -62,13 +62,13 @@ class RentalRecord {
   RentalStage stage;
   final DateTime requestedAt;
 
-  /// 승인 또는 거절된 시각
+  /// 승인 또는 반려된 시각
   DateTime? decidedAt;
 
   /// 반납 처리된 시각
   DateTime? returnedAt;
 
-  /// 거절 사유
+  /// 반려 사유
   String rejectReason;
 
   String get itemName => item.name;

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/app_user.dart';
 import '../models/rental_item.dart';
 import '../models/rental_record.dart';
 import '../utils/date_format.dart';
@@ -12,13 +13,115 @@ import 'initial_items.dart';
 import 'notifications.dart';
 import 'rental_policy.dart';
 
-/// 앱 전체에서 공유하는 물품/대여/알림 데이터 저장소
+/// 앱 전체에서 공유하는 계정/물품/대여/알림 데이터 저장소
 class RentalStore extends ChangeNotifier {
-  static const _storageKey = 'rental_store_v2';
+  static const _storageKey = 'rental_store_v3';
 
+  final List<AppUser> users = createInitialUsers();
   final List<RentalItem> items = createInitialItems();
   final List<RentalRecord> rentals = [];
   final List<AppNotification> notifications = [];
+
+  // ───────── 계정 ─────────
+
+  AppUser? userOf(String id) {
+    for (final u in users) {
+      if (u.studentId == id) return u;
+    }
+    return null;
+  }
+
+  /// 이름 (없으면 빈 문자열)
+  String nameOf(String id) => userOf(id)?.name ?? '';
+
+  /// '김민준 (2026001)' 형태 (이름을 모르면 학번만)
+  String displayName(String id) {
+    final u = userOf(id);
+    return u == null ? id : '${u.name} ($id)';
+  }
+
+  /// 로그인 확인: 맞으면 계정을, 틀리면 null
+  AppUser? authenticate(String id, String password) {
+    final u = userOf(id.trim());
+    if (u != null && u.password == password) return u;
+    return null;
+  }
+
+  String? validateName(String name) {
+    final n = name.trim();
+    if (n.length < 2 || n.length > 10) return '이름은 2~10자로 입력해 주세요.';
+    return null;
+  }
+
+  String? validateSignUp({
+    required String studentId,
+    required String name,
+    required String password,
+    required String passwordConfirm,
+  }) {
+    final id = studentId.trim();
+
+    final nameError = validateName(name);
+    if (nameError != null) return nameError;
+    if (!RegExp(r'^\d{7,10}$').hasMatch(id)) {
+      return '학번은 숫자 7~10자리로 입력해 주세요.';
+    }
+    if (id == adminId || userOf(id) != null) return '이미 가입된 학번입니다.';
+    if (password.length < 4) return '비밀번호는 4자 이상 입력해 주세요.';
+    if (password != passwordConfirm) return '비밀번호 확인이 일치하지 않습니다.';
+    return null;
+  }
+
+  /// 회원가입 (실패하면 null)
+  AppUser? signUp({
+    required String studentId,
+    required String name,
+    required String password,
+    required String passwordConfirm,
+  }) {
+    final error = validateSignUp(
+      studentId: studentId,
+      name: name,
+      password: password,
+      passwordConfirm: passwordConfirm,
+    );
+    if (error != null) return null;
+
+    final user = AppUser(
+      studentId: studentId.trim(),
+      name: name.trim(),
+      password: password,
+    );
+    users.add(user);
+    notifyListeners();
+    return user;
+  }
+
+  /// 비밀번호 변경 (성공하면 null, 실패하면 안내 문구)
+  String? changePassword(
+    String id,
+    String current,
+    String next,
+    String confirm,
+  ) {
+    final u = userOf(id);
+    if (u == null) return '계정을 찾을 수 없습니다.';
+    if (u.password != current) return '현재 비밀번호가 맞지 않습니다.';
+    if (next.length < 4) return '새 비밀번호는 4자 이상 입력해 주세요.';
+    if (next == current) return '현재 비밀번호와 다른 비밀번호를 입력해 주세요.';
+    if (next != confirm) return '새 비밀번호 확인이 일치하지 않습니다.';
+
+    u.password = next;
+    notifyListeners();
+    return null;
+  }
+
+  void updateName(String id, String name) {
+    final u = userOf(id);
+    if (u == null) return;
+    u.name = name.trim();
+    notifyListeners();
+  }
 
   // ───────── 기간별 재고 계산 ─────────
 
@@ -147,7 +250,7 @@ class RentalStore extends ChangeNotifier {
     _notify(
       adminName,
       '새 예약 신청이 들어왔습니다',
-      '$studentId · ${item.name} $quantity개 · '
+      '${displayName(studentId)} · ${item.name} $quantity개 · '
           '${formatDate(startDate)} ~ ${formatDate(returnDate)}',
     );
     notifyListeners();
@@ -163,7 +266,8 @@ class RentalStore extends ChangeNotifier {
     _notify(
       adminName,
       wasApproved ? '확정된 예약이 취소되었습니다' : '예약 신청이 취소되었습니다',
-      '${record.studentId} · ${record.itemName} ${record.quantity}개',
+      '${displayName(record.studentId)} · '
+          '${record.itemName} ${record.quantity}개',
     );
     notifyListeners();
     return true;
@@ -187,7 +291,7 @@ class RentalStore extends ChangeNotifier {
     return true;
   }
 
-  /// 신청 거절 (사유 포함)
+  /// 신청 반려 (사유 포함)
   bool reject(RentalRecord record, String reason) {
     if (record.stage != RentalStage.pending) return false;
 
@@ -197,7 +301,7 @@ class RentalStore extends ChangeNotifier {
     record.decidedAt = DateTime.now();
     _notify(
       record.studentId,
-      '예약이 거절되었습니다',
+      '예약이 반려되었습니다',
       '${record.itemName} ${record.quantity}개 · 사유: $text',
     );
     notifyListeners();
@@ -309,6 +413,7 @@ class RentalStore extends ChangeNotifier {
   // ───────── 저장 / 불러오기 ─────────
 
   Map<String, dynamic> _toJson() => {
+        'users': [for (final u in users) u.toJson()],
         'items': [
           for (final i in items)
             {
@@ -344,6 +449,11 @@ class RentalStore extends ChangeNotifier {
       if (raw == null) return;
 
       final data = jsonDecode(raw) as Map<String, dynamic>;
+
+      final loadedUsers = <AppUser>[
+        for (final e in (data['users'] as List? ?? []))
+          AppUser.fromJson(e as Map<String, dynamic>),
+      ];
 
       final loadedItems = <RentalItem>[
         for (final e in data['items'] as List)
@@ -386,6 +496,9 @@ class RentalStore extends ChangeNotifier {
           AppNotification.fromJson(e as Map<String, dynamic>),
       ];
 
+      users
+        ..clear()
+        ..addAll(loadedUsers.isEmpty ? createInitialUsers() : loadedUsers);
       items
         ..clear()
         ..addAll(loadedItems);
@@ -417,13 +530,117 @@ class RentalStore extends ChangeNotifier {
     }
   }
 
-  /// 시연용: 모든 데이터를 처음 상태로 되돌립니다.
+  // ───────── 시연용 ─────────
+
+  /// 모든 데이터를 처음 상태로 되돌립니다. (가입한 계정도 삭제)
   Future<void> resetAll() async {
+    users
+      ..clear()
+      ..addAll(createInitialUsers());
     items
       ..clear()
       ..addAll(createInitialItems());
     rentals.clear();
     notifications.clear();
+    notifyListeners();
+  }
+
+  /// 시연용 샘플 데이터: 모든 상태(승인 대기, 예약 확정, 대여중 D-5/D-2/D-1,
+  /// 연체, 반납완료, 반려, 취소)가 한 번에 보이도록 채웁니다.
+  /// 날짜는 오늘 기준으로 계산하므로 언제 불러와도 같은 상태가 됩니다.
+  void loadSampleData() {
+    final today = dateOnly(DateTime.now());
+
+    users
+      ..clear()
+      ..addAll(createInitialUsers());
+    items
+      ..clear()
+      ..addAll(createInitialItems());
+    rentals.clear();
+    notifications.clear();
+
+    RentalItem itemOf(String name) => items.firstWhere((i) => i.name == name);
+    DateTime day(int offset) => addDays(today, offset);
+
+    void add(
+      String name,
+      int quantity,
+      String student,
+      int start,
+      int end,
+      RentalStage stage, {
+      int requestedDaysAgo = 1,
+      String reason = '',
+    }) {
+      final requestedAt =
+          DateTime.now().subtract(Duration(days: requestedDaysAgo));
+      final decided = stage == RentalStage.approved ||
+          stage == RentalStage.rejected ||
+          stage == RentalStage.returned;
+
+      rentals.add(
+        RentalRecord(
+          item: itemOf(name),
+          quantity: quantity,
+          startDate: day(start),
+          returnDate: day(end),
+          studentId: student,
+          stage: stage,
+          requestedAt: requestedAt,
+          decidedAt: decided ? requestedAt : null,
+          returnedAt: stage == RentalStage.returned
+              ? day(end).add(const Duration(hours: 15))
+              : null,
+          rejectReason: reason,
+        ),
+      );
+    }
+
+    void note(String userId, String title, String body, int hoursAgo) {
+      notifications.add(
+        AppNotification(
+          userId: userId,
+          title: title,
+          body: body,
+          createdAt: DateTime.now().subtract(Duration(hours: hoursAgo)),
+        ),
+      );
+    }
+
+    const approved = RentalStage.approved;
+
+    // 김민준 (2026001)
+    add('농구공', 2, '2026001', -12, -9, RentalStage.returned,
+        requestedDaysAgo: 14);
+    add('축구공', 1, '2026001', -2, 1, approved, requestedDaysAgo: 3); // D-1
+    add('천막', 1, '2026001', 2, 4, RentalStage.pending, requestedDaysAgo: 0);
+    add('빔프로젝터', 1, '2026001', 1, 2, RentalStage.rejected,
+        requestedDaysAgo: 2, reason: '재고가 부족합니다.');
+
+    // 이서연 (2026002)
+    add('빔프로젝터', 1, '2026002', -6, -3, approved,
+        requestedDaysAgo: 8); // 연체
+    add('삼각대', 1, '2026002', -1, 2, approved, requestedDaysAgo: 2); // D-2
+    add('팀조끼', 5, '2026002', 3, 5, approved, requestedDaysAgo: 1); // 예약 확정
+    add('공학용 계산기', 1, '2026002', 5, 6, RentalStage.cancelled,
+        requestedDaysAgo: 1);
+
+    // 박지호 (2026003)
+    add('셔틀콕', 4, '2026003', 1, 3, RentalStage.pending, requestedDaysAgo: 0);
+    add('배구공', 2, '2026003', -1, 5, approved, requestedDaysAgo: 2); // D-5
+    add('실험가운', 3, '2026003', -9, -6, RentalStage.returned,
+        requestedDaysAgo: 11);
+
+    note(adminName, '새 예약 신청이 들어왔습니다',
+        '박지호 (2026003) · 셔틀콕 4개', 1);
+    note(adminName, '새 예약 신청이 들어왔습니다',
+        '김민준 (2026001) · 천막 1개', 2);
+    note('2026001', '예약이 반려되었습니다', '빔프로젝터 1개 · 사유: 재고가 부족합니다.', 20);
+    note('2026001', '예약이 승인되었습니다', '축구공 1개', 60);
+    note('2026002', '연체 안내', '빔프로젝터 반납 예정일이 3일 지났습니다. 바로 반납해 주세요.', 5);
+    note('2026003', '반납이 완료되었습니다', '실험가운 3개 반납이 처리되었습니다.', 150);
+
     notifyListeners();
   }
 

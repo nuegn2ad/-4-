@@ -4,6 +4,7 @@ import '../data/rental_store.dart';
 import '../models/rental_item.dart';
 import '../models/rental_record.dart';
 import '../theme/colors.dart';
+import '../widgets/confirm_dialog.dart';
 import 'admin_my_page.dart';
 import 'admin_page.dart';
 import 'admin_requests_page.dart';
@@ -51,7 +52,16 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   int selectedIndex = 0;
 
-  void _logout() {
+  Future<void> _logout() async {
+    final ok = await showConfirmDialog(
+      context,
+      title: '로그아웃',
+      message: '정말 로그아웃 하시겠습니까?',
+      confirmText: '로그아웃',
+      cancelText: '취소',
+    );
+    if (!ok || !mounted) return;
+
     Navigator.pushAndRemoveUntil(
       context,
       MaterialPageRoute(builder: (_) => const LoginPage()),
@@ -102,7 +112,12 @@ class _HomePageState extends State<HomePage> {
         label: '마이',
         icon: Icons.person_outline,
         selectedIcon: Icons.person,
-        page: MyPage(userId: widget.userId),
+        page: MyPage(
+          userId: widget.userId,
+          onLogout: _logout,
+          onViewRentals: () => setState(() => selectedIndex = 1),
+          onViewNotifications: () => setState(() => selectedIndex = 2),
+        ),
       ),
     ];
   }
@@ -151,7 +166,7 @@ class _HomePageState extends State<HomePage> {
         label: '마이',
         icon: Icons.admin_panel_settings_outlined,
         selectedIcon: Icons.admin_panel_settings,
-        page: AdminMyPage(userId: widget.userId),
+        page: AdminMyPage(userId: widget.userId, onLogout: _logout),
         badge: rentalStore.unreadCount(widget.userId),
       ),
     ];
@@ -178,7 +193,9 @@ class _HomePageState extends State<HomePage> {
             actions: [
               Center(
                 child: Text(
-                  widget.isAdmin ? '관리자' : '학번 ${widget.userId}',
+                  widget.isAdmin
+                      ? '관리자'
+                      : '${rentalStore.nameOf(widget.userId)} ${widget.userId}',
                   style: const TextStyle(fontSize: 12),
                 ),
               ),

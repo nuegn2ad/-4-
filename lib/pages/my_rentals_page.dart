@@ -5,6 +5,7 @@ import '../models/rental_record.dart';
 import '../theme/colors.dart';
 import '../utils/date_format.dart';
 import '../widgets/confirm_dialog.dart';
+import '../widgets/due_badge.dart';
 import '../widgets/status_badge.dart';
 
 class MyRentalsPage extends StatefulWidget {
@@ -38,7 +39,7 @@ class _MyRentalsPageState extends State<MyRentalsPage> {
     }
   }
 
-  String _description(RentalStatus status, int daysLeft) {
+  String _description(RentalStatus status) {
     switch (status) {
       case RentalStatus.pending:
         return '관리자 승인을 기다리고 있습니다.';
@@ -47,13 +48,13 @@ class _MyRentalsPageState extends State<MyRentalsPage> {
       case RentalStatus.renting:
         return '대여 중입니다. 반납 예정일까지 반납해 주세요.';
       case RentalStatus.overdue:
-        return '반납 예정일이 ${-daysLeft}일 지났습니다. 바로 반납해 주세요.';
+        return '반납 예정일이 지났습니다. 바로 반납해 주세요.';
       case RentalStatus.returned:
         return '반납이 완료되었습니다.';
       case RentalStatus.rejected:
-        return '신청이 거절되어 수량이 복구되었습니다.';
+        return '신청이 반려되었습니다.';
       case RentalStatus.cancelled:
-        return '신청이 취소되어 수량이 복구되었습니다.';
+        return '신청이 취소되었습니다.';
     }
   }
 
@@ -62,8 +63,7 @@ class _MyRentalsPageState extends State<MyRentalsPage> {
     final ok = await showConfirmDialog(
       context,
       title: reserved ? '예약 취소' : '신청 취소',
-      message: '"${rental.itemName}" ${rental.quantity}개를 취소할까요?\n'
-          '취소하면 수량이 복구됩니다.',
+      message: '"${rental.itemName}" ${rental.quantity}개를 취소할까요?',
       confirmText: '취소하기',
       cancelText: '닫기',
       danger: true,
@@ -81,6 +81,7 @@ class _MyRentalsPageState extends State<MyRentalsPage> {
   Widget _buildCard(RentalRecord rental) {
     final status = rental.status;
     final color = statusColor(status);
+    final due = dueInfoFor(rental);
     final today = dateOnly(DateTime.now());
     final daysLeft = dateOnly(rental.returnDate).difference(today).inDays;
 
@@ -90,6 +91,7 @@ class _MyRentalsPageState extends State<MyRentalsPage> {
 
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
+      shape: dueCardShape(due),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -109,6 +111,11 @@ class _MyRentalsPageState extends State<MyRentalsPage> {
                 StatusBadge(status),
               ],
             ),
+            if (due != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: DueBadge(due),
+              ),
             const SizedBox(height: 8),
             Text('수량: ${rental.quantity}개'),
             Text('대여 시작일: ${formatDate(rental.startDate)}'),
@@ -117,7 +124,7 @@ class _MyRentalsPageState extends State<MyRentalsPage> {
             Text('신청일: ${formatDate(rental.requestedAt)}'),
             const SizedBox(height: 10),
             Text(
-              _description(status, daysLeft),
+              _description(status),
               style: TextStyle(
                 color: color,
                 fontWeight: FontWeight.bold,
@@ -134,7 +141,7 @@ class _MyRentalsPageState extends State<MyRentalsPage> {
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
-                  '거절 사유: ${rental.rejectReason}',
+                  '반려 사유: ${rental.rejectReason}',
                   style: const TextStyle(fontSize: 13),
                 ),
               ),

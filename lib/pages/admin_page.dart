@@ -4,24 +4,41 @@ import '../data/rental_store.dart';
 import '../models/rental_item.dart';
 import '../theme/colors.dart';
 import '../widgets/confirm_dialog.dart';
-import 'package:flutter/material.dart' show Icons;
+import '../widgets/search_sort_bar.dart';
 
-class AdminPage extends StatelessWidget {
+class AdminPage extends StatefulWidget {
   const AdminPage({super.key});
 
-  Future<void> _openForm(BuildContext context, {RentalItem? item}) async {
+  @override
+  State<AdminPage> createState() => _AdminPageState();
+}
+
+class _AdminPageState extends State<AdminPage> {
+  String keyword = '';
+  int sortIndex = 0;
+
+  static const sortLabels = [
+    '등록순',
+    '이름순',
+    '오늘 남은 수량 적은 순',
+    '전체 수량 많은 순',
+  ];
+
+  Future<void> _openForm({RentalItem? item}) async {
     final saved = await showDialog<bool>(
       context: context,
       builder: (_) => _ItemFormDialog(item: item),
     );
-    if (saved == true && context.mounted) {
+    if (saved == true && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(item == null ? '물품을 등록했습니다.' : '물품 정보를 수정했습니다.')),
+        SnackBar(
+          content: Text(item == null ? '물품을 등록했습니다.' : '물품 정보를 수정했습니다.'),
+        ),
       );
     }
   }
 
-  Future<void> _delete(BuildContext context, RentalItem item) async {
+  Future<void> _delete(RentalItem item) async {
     final hasHistory = rentalStore.hasHistory(item);
     final ok = await showConfirmDialog(
       context,
@@ -32,7 +49,7 @@ class AdminPage extends StatelessWidget {
       confirmText: '삭제',
       danger: true,
     );
-    if (!ok || !context.mounted) return;
+    if (!ok || !mounted) return;
 
     final done = rentalStore.removeItem(item);
     ScaffoldMessenger.of(context).showSnackBar(
@@ -46,80 +63,122 @@ class AdminPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final items = rentalStore.items;
+    final kw = keyword.trim();
+    final items = rentalStore.items
+        .where((i) => kw.isEmpty || i.name.contains(kw))
+        .toList();
+
+    switch (sortIndex) {
+      case 1:
+        items.sort((a, b) => a.name.compareTo(b.name));
+      case 2:
+        items.sort(
+          (a, b) => rentalStore
+              .currentAvailable(a)
+              .compareTo(rentalStore.currentAvailable(b)),
+        );
+      case 3:
+        items.sort((a, b) => b.total.compareTo(a.total));
+      default:
+        break;
+    }
 
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
           child: SizedBox(
             width: double.infinity,
             height: 48,
             child: FilledButton.icon(
-              onPressed: () => _openForm(context),
+              onPressed: () => _openForm(),
               icon: const Icon(Icons.add),
               label: const Text('새 물품 등록'),
             ),
           ),
         ),
+        SearchSortBar(
+          hint: '물품 이름 검색',
+          onSearch: (v) => setState(() => keyword = v),
+          sortLabels: sortLabels,
+          sortIndex: sortIndex,
+          onSort: (i) => setState(() => sortIndex = i),
+        ),
         Expanded(
-          child: ListView.builder(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            itemCount: items.length,
-            itemBuilder: (context, index) {
-              final item = items[index];
-              final left = rentalStore.currentAvailable(item);
+          child: items.isEmpty
+              ? const Center(child: Text('검색 결과가 없습니다.'))
+              : ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                  itemCount: items.length,
+                  itemBuilder: (context, index) {
+                    final item = items[index];
+                    final left = rentalStore.currentAvailable(item);
 
-              return Card(
-                margin: const EdgeInsets.only(bottom: 10),
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        item.name,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 17,
+                    return Card(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    item.name,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 17,
+                                    ),
+                                  ),
+                                ),
+                                if (left == 0)
+                                  const Text(
+                                    '오늘 품절',
+                                    style: TextStyle(
+                                      color: AppColors.danger,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Text('전체 ${item.total}개 · 오늘 대여 가능 $left개'),
+                            if (item.note.trim().isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: Text(
+                                  '특이사항: ${item.note}',
+                                  style: const TextStyle(
+                                    color: AppColors.warning,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ),
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 8,
+                              children: [
+                                OutlinedButton(
+                                  onPressed: () => _openForm(item: item),
+                                  child: const Text('수정'),
+                                ),
+                                OutlinedButton(
+                                  onPressed: () => _delete(item),
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: AppColors.danger,
+                                  ),
+                                  child: const Text('삭제'),
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(height: 6),
-                      Text('전체 ${item.total}개 · 오늘 대여 가능 $left개'),
-                      if (item.note.trim().isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 4),
-                          child: Text(
-                            '특이사항: ${item.note}',
-                            style: const TextStyle(
-                              color: AppColors.warning,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 8,
-                        children: [
-                          OutlinedButton(
-                            onPressed: () => _openForm(context, item: item),
-                            child: const Text('수정'),
-                          ),
-                          OutlinedButton(
-                            onPressed: () => _delete(context, item),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: AppColors.danger,
-                            ),
-                            child: const Text('삭제'),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
+                    );
+                  },
                 ),
-              );
-            },
-          ),
         ),
       ],
     );

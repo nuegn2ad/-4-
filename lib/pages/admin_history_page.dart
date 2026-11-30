@@ -4,6 +4,7 @@ import '../data/rental_store.dart';
 import '../models/rental_record.dart';
 import '../theme/colors.dart';
 import '../utils/date_format.dart';
+import '../widgets/due_badge.dart';
 import '../widgets/status_badge.dart';
 
 class AdminHistoryPage extends StatefulWidget {
@@ -17,7 +18,7 @@ class _AdminHistoryPageState extends State<AdminHistoryPage> {
   int filterIndex = 0;
   String keyword = '';
 
-  static const filterLabels = ['전체', '승인 대기', '진행중', '반납완료', '거절·취소'];
+  static const filterLabels = ['전체', '승인 대기', '진행중', '반납완료', '반려·취소'];
 
   bool _matches(int index, RentalStatus s) {
     switch (index) {
@@ -46,11 +47,13 @@ class _AdminHistoryPageState extends State<AdminHistoryPage> {
           filterLabels.length,
           (i) => all.where((r) => _matches(i, r.status)).length,
         );
+        final kw = keyword.trim();
         final filtered = all.where((r) {
           final okStatus = _matches(filterIndex, r.status);
-          final okKeyword = keyword.trim().isEmpty ||
-              r.studentId.contains(keyword.trim()) ||
-              r.itemName.contains(keyword.trim());
+          final okKeyword = kw.isEmpty ||
+              r.studentId.contains(kw) ||
+              rentalStore.nameOf(r.studentId).contains(kw) ||
+              r.itemName.contains(kw);
           return okStatus && okKeyword;
         }).toList();
 
@@ -62,7 +65,7 @@ class _AdminHistoryPageState extends State<AdminHistoryPage> {
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
                 child: TextField(
                   decoration: const InputDecoration(
-                    hintText: '학번 또는 물품 이름 검색',
+                    hintText: '이름, 학번, 물품 이름 검색',
                     prefixIcon: Icon(Icons.search),
                     border: OutlineInputBorder(),
                   ),
@@ -94,8 +97,11 @@ class _AdminHistoryPageState extends State<AdminHistoryPage> {
                         itemCount: filtered.length,
                         itemBuilder: (context, index) {
                           final r = filtered[index];
+                          final due = dueInfoFor(r);
+
                           return Card(
                             margin: const EdgeInsets.only(bottom: 10),
+                            shape: dueCardShape(due),
                             child: Padding(
                               padding: const EdgeInsets.all(14),
                               child: Column(
@@ -115,8 +121,15 @@ class _AdminHistoryPageState extends State<AdminHistoryPage> {
                                       StatusBadge(r.status),
                                     ],
                                   ),
+                                  if (due != null)
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 6),
+                                      child: DueBadge(due),
+                                    ),
                                   const SizedBox(height: 6),
-                                  Text('학번: ${r.studentId}'),
+                                  Text(
+                                    '신청자: ${rentalStore.displayName(r.studentId)}',
+                                  ),
                                   Text(
                                     '기간: ${formatDate(r.startDate)} ~ ${formatDate(r.returnDate)}',
                                   ),
@@ -127,7 +140,7 @@ class _AdminHistoryPageState extends State<AdminHistoryPage> {
                                     Padding(
                                       padding: const EdgeInsets.only(top: 6),
                                       child: Text(
-                                        '거절 사유: ${r.rejectReason}',
+                                        '반려 사유: ${r.rejectReason}',
                                         style: const TextStyle(
                                           color: AppColors.danger,
                                           fontSize: 13,
