@@ -13,6 +13,18 @@ Future<void> login(WidgetTester tester, String id, String password) async {
   await tester.pumpAndSettle();
 }
 
+/// 로그아웃 아이콘 → 확인창 → 로그아웃 버튼
+Future<void> logout(WidgetTester tester) async {
+  await tester.tap(find.byIcon(Icons.logout));
+  await tester.pumpAndSettle();
+
+  // 확인창이 떠야 한다
+  expect(find.text('정말 로그아웃 하시겠습니까?'), findsOneWidget);
+
+  await tester.tap(find.widgetWithText(FilledButton, '로그아웃'));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   SharedPreferences.setMockInitialValues({});
@@ -48,11 +60,10 @@ void main() {
     expect(find.text('승인 대기'), findsWidgets);
     expect(rentalStore.rentals.single.stage, RentalStage.pending);
 
-    // 4) 목록으로 돌아가 로그아웃
+    // 4) 목록으로 돌아가 로그아웃 (확인창 포함)
     await tester.tap(find.text('물품 목록으로'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(Icons.logout));
-    await tester.pumpAndSettle();
+    await logout(tester);
 
     // 5) 관리자 로그인 → 승인 탭
     await login(tester, 'admin', 'admin123');

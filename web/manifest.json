@@ -1,11 +1,11 @@
 {
-    "name": "학교 물품 대여 시스템",
-    "short_name": "물품 대여",
+    "name": "지누리",
+    "short_name": "지누리",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#F5F7FC",
     "theme_color": "#3157D5",
-    "description": "학교 물품 대여 예약 및 관리 시스템",
+    "description": "지누리 - 학교 물품 대여 예약 및 관리 서비스",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

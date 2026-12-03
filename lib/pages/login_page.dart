@@ -77,15 +77,25 @@ class _LoginPageState extends State<LoginPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const Icon(
-                    Icons.school_rounded,
+                    Icons.inventory_2_rounded,
                     size: 72,
                     color: AppColors.primary,
                   ),
                   const SizedBox(height: 20),
                   const Text(
-                    '학교 물품 대여 시스템',
+                    '지누리',
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 25, fontWeight: FontWeight.bold),
+                    style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    '학교 물품 대여 서비스',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 15,
+                      color: AppColors.primary,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                   const SizedBox(height: 10),
                   const Text(
