@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../models/app_user.dart';
 import 'accounts.dart';
 import 'firebase_backend.dart';
+import 'push_service.dart';
 import 'rental_store.dart';
 
 class AuthResult {
@@ -59,6 +60,10 @@ class AuthService {
       }
 
       rentalStore.attachBackend(FirebaseBackend(rentalStore), user);
+
+      // 이 기기로 푸시 알림을 받도록 등록 (기다리지 않고 진행)
+      pushService.register(isAdmin ? adminName : cleanId);
+
       return AuthResult(user: user);
     } on FirebaseAuthException catch (e) {
       return AuthResult(error: _signInMessage(e.code));
@@ -97,12 +102,18 @@ class AuthService {
       case 'user-disabled':
         return '사용이 중지된 계정입니다.';
       default:
-        return '학번 또는 비밀번호를 확인해 주세요.';
+        return '학번 또는 비밀번호를 확인해 주세요. ($code)';
     }
   }
 
   Future<void> signOut() async {
+    if (remote) {
+      // 로그인 상태에서 이 기기의 푸시 등록을 지웁니다.
+      await pushService.unregister();
+    }
+
     rentalStore.detachBackend();
+
     if (remote) {
       try {
         await FirebaseAuth.instance.signOut();
