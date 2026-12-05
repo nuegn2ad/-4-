@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../data/auth_service.dart';
 import '../data/rental_store.dart';
 import '../models/rental_item.dart';
 import '../models/rental_record.dart';
@@ -61,6 +62,9 @@ class _HomePageState extends State<HomePage> {
       cancelText: '취소',
     );
     if (!ok || !mounted) return;
+
+    await authService.signOut();
+    if (!mounted) return;
 
     Navigator.pushAndRemoveUntil(
       context,
@@ -186,6 +190,29 @@ class _HomePageState extends State<HomePage> {
         if (selectedIndex >= tabs.length) selectedIndex = 0;
         final current = tabs[selectedIndex];
 
+        Widget body = current.page;
+        if (rentalStore.loading) {
+          body = const Center(child: CircularProgressIndicator());
+        } else if (rentalStore.syncError != null) {
+          body = Column(
+            children: [
+              Container(
+                width: double.infinity,
+                color: AppColors.dangerSoft,
+                padding: const EdgeInsets.all(12),
+                child: Text(
+                  rentalStore.syncError!,
+                  style: const TextStyle(
+                    color: AppColors.danger,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+              Expanded(child: current.page),
+            ],
+          );
+        }
+
         return Scaffold(
           appBar: AppBar(
             title: Text(current.title),
@@ -207,7 +234,7 @@ class _HomePageState extends State<HomePage> {
               const SizedBox(width: 4),
             ],
           ),
-          body: current.page,
+          body: body,
           bottomNavigationBar: NavigationBar(
             selectedIndex: selectedIndex,
             onDestinationSelected: (index) {

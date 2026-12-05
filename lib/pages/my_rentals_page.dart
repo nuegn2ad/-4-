@@ -70,7 +70,8 @@ class _MyRentalsPageState extends State<MyRentalsPage> {
     );
     if (!ok || !mounted) return;
 
-    final done = rentalStore.cancelRequest(rental);
+    final done = await rentalStore.cancel(rental);
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(done ? '취소되었습니다.' : '이미 처리되어 취소할 수 없습니다.'),

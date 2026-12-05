@@ -1,30 +1,21 @@
-/// 가입한 학생 계정
+﻿/// Signed-in user (student or admin)
 class AppUser {
   AppUser({
+    this.uid = '',
     required this.studentId,
     required this.name,
-    required this.password,
+    this.role = 'student',
     DateTime? createdAt,
   }) : createdAt = createdAt ?? DateTime.now();
 
+  /// Firebase Authentication uid
+  final String uid;
   final String studentId;
   String name;
-  String password;
+
+  /// 'student' or 'admin'
+  final String role;
   final DateTime createdAt;
 
-  Map<String, dynamic> toJson() => {
-        'studentId': studentId,
-        'name': name,
-        'password': password,
-        'createdAt': createdAt.toIso8601String(),
-      };
-
-  factory AppUser.fromJson(Map<String, dynamic> json) {
-    return AppUser(
-      studentId: json['studentId'] as String,
-      name: json['name'] as String,
-      password: json['password'] as String,
-      createdAt: DateTime.parse(json['createdAt'] as String),
-    );
-  }
+  bool get isAdmin => role == 'admin';
 }

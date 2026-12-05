@@ -2,12 +2,16 @@ import 'package:flutter/material.dart';
 
 class RentalItem {
   RentalItem({
+    String? id,
     required this.name,
     required this.description,
     required this.total,
     required this.icon,
     this.note = '',
-  });
+  }) : id = id ?? name;
+
+  /// 물품 고유 번호 (서버 문서 ID). 이름이 바뀌어도 변하지 않습니다.
+  final String id;
 
   String name;
   String description;

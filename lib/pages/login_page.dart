@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../data/accounts.dart';
-import '../data/rental_store.dart';
+import '../data/auth_service.dart';
 import '../theme/colors.dart';
 import 'home_page.dart';
 import 'signup_page.dart';
@@ -18,6 +18,7 @@ class _LoginPageState extends State<LoginPage> {
   final passwordController = TextEditingController();
 
   bool hidePassword = true;
+  bool busy = false;
 
   @override
   void dispose() {
@@ -26,28 +27,34 @@ class _LoginPageState extends State<LoginPage> {
     super.dispose();
   }
 
-  void login() {
-    final id = idController.text.trim();
-    final password = passwordController.text;
+  Future<void> login() async {
+    if (busy) return;
+    setState(() => busy = true);
 
-    final isAdmin = id == adminId && password == adminPassword;
-    final user = rentalStore.authenticate(id, password);
+    final result = await authService.signIn(
+      idController.text,
+      passwordController.text,
+    );
+    if (!mounted) return;
+    setState(() => busy = false);
 
-    if (isAdmin || user != null) {
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          builder: (_) => HomePage(
-            userId: isAdmin ? adminName : id,
-            isAdmin: isAdmin,
-          ),
-        ),
-      );
-    } else {
+    final user = result.user;
+    if (user == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('학번 또는 비밀번호를 확인해 주세요.')),
+        SnackBar(content: Text(result.error ?? '로그인하지 못했습니다.')),
       );
+      return;
     }
+
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(
+        builder: (_) => HomePage(
+          userId: user.isAdmin ? adminName : user.studentId,
+          isAdmin: user.isAdmin,
+        ),
+      ),
+    );
   }
 
   Future<void> _openSignUp() async {
@@ -151,8 +158,11 @@ class _LoginPageState extends State<LoginPage> {
                   SizedBox(
                     height: 52,
                     child: FilledButton(
-                      onPressed: login,
-                      child: const Text('로그인', style: TextStyle(fontSize: 16)),
+                      onPressed: busy ? null : login,
+                      child: Text(
+                        busy ? '로그인 중...' : '로그인',
+                        style: const TextStyle(fontSize: 16),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -161,29 +171,32 @@ class _LoginPageState extends State<LoginPage> {
                     child: const Text('아직 계정이 없나요? 회원가입'),
                   ),
                   const SizedBox(height: 16),
-                  const Card(
-                    child: Padding(
-                      padding: EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '학생 테스트 계정',
-                            style: TextStyle(fontWeight: FontWeight.bold),
-                          ),
-                          Text('학번: 2026001 / 2026002 / 2026003'),
-                          Text('비밀번호: 모두 1234'),
-                          SizedBox(height: 12),
-                          Text(
-                            '관리자 테스트 계정',
-                            style: TextStyle(fontWeight: FontWeight.bold),
-                          ),
-                          Text('ID: admin'),
-                          Text('비밀번호: admin123'),
-                        ],
+                  if (authService.remote)
+                    const Text(
+                      '처음 사용하신다면 회원가입을 먼저 해 주세요.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 12, color: Colors.black54),
+                    )
+                  else
+                    const Card(
+                      child: Padding(
+                        padding: EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '서버 없이 실행 중입니다 (테스트 계정)',
+                              style: TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                            Text('학번: 2026001 / 2026002 / 2026003'),
+                            Text('비밀번호: 모두 1234'),
+                            SizedBox(height: 8),
+                            Text('관리자 ID: admin'),
+                            Text('비밀번호: admin123'),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
                 ],
               ),
             ),

@@ -37,7 +37,8 @@ class _AdminRequestsPageState extends State<AdminRequestsPage> {
     );
     if (!ok || !mounted) return;
 
-    final done = rentalStore.approve(r);
+    final done = await rentalStore.approveRequest(r);
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(done ? '승인했습니다.' : '이미 처리된 신청입니다.')),
     );
@@ -50,7 +51,8 @@ class _AdminRequestsPageState extends State<AdminRequestsPage> {
     );
     if (reason == null || !mounted) return;
 
-    final done = rentalStore.reject(r, reason);
+    final done = await rentalStore.rejectRequest(r, reason);
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(done ? '반려했습니다.' : '이미 처리된 신청입니다.')),
     );

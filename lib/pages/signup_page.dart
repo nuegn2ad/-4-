@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../data/auth_service.dart';
 import '../data/rental_store.dart';
 import '../theme/colors.dart';
 
@@ -17,6 +18,7 @@ class _SignUpPageState extends State<SignUpPage> {
   final pw2Ctrl = TextEditingController();
 
   bool hidePassword = true;
+  bool busy = false;
   String? error;
 
   @override
@@ -28,7 +30,9 @@ class _SignUpPageState extends State<SignUpPage> {
     super.dispose();
   }
 
-  void _submit() {
+  Future<void> _submit() async {
+    if (busy) return;
+
     final err = rentalStore.validateSignUp(
       studentId: idCtrl.text,
       name: nameCtrl.text,
@@ -40,21 +44,32 @@ class _SignUpPageState extends State<SignUpPage> {
       return;
     }
 
-    final user = rentalStore.signUp(
+    setState(() {
+      busy = true;
+      error = null;
+    });
+
+    final result = await authService.signUp(
       studentId: idCtrl.text,
       name: nameCtrl.text,
       password: pwCtrl.text,
-      passwordConfirm: pw2Ctrl.text,
     );
-    if (user == null) {
-      setState(() => error = '가입할 수 없습니다. 입력 내용을 확인해 주세요.');
+    if (!mounted) return;
+
+    if (result != null) {
+      setState(() {
+        busy = false;
+        error = result;
+      });
       return;
     }
 
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('${user.name}님, 가입이 완료되었습니다. 로그인해 주세요.')),
+      SnackBar(
+        content: Text('${nameCtrl.text.trim()}님, 가입이 완료되었습니다. 로그인해 주세요.'),
+      ),
     );
-    Navigator.pop(context, user.studentId);
+    Navigator.pop(context, idCtrl.text.trim());
   }
 
   @override
@@ -95,7 +110,7 @@ class _SignUpPageState extends State<SignUpPage> {
                 controller: pwCtrl,
                 obscureText: hidePassword,
                 decoration: InputDecoration(
-                  labelText: '비밀번호 (4자 이상)',
+                  labelText: '비밀번호 (6자 이상)',
                   prefixIcon: const Icon(Icons.lock_outline),
                   border: const OutlineInputBorder(),
                   suffixIcon: IconButton(
@@ -148,8 +163,11 @@ class _SignUpPageState extends State<SignUpPage> {
               SizedBox(
                 height: 52,
                 child: FilledButton(
-                  onPressed: _submit,
-                  child: const Text('가입하기', style: TextStyle(fontSize: 16)),
+                  onPressed: busy ? null : _submit,
+                  child: Text(
+                    busy ? '가입 중...' : '가입하기',
+                    style: const TextStyle(fontSize: 16),
+                  ),
                 ),
               ),
             ],

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "774649333631",
+    "project_id": "jinuri-eacff",
+    "storage_bucket": "jinuri-eacff.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:774649333631:android:9eb96925cb23d152c63c4a",
+        "android_client_info": {
+          "package_name": "com.example.rental"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA_x0Batxojg7MLOzp8UX4KqwVtiJME0VY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

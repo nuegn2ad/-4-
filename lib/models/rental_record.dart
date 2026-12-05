@@ -42,6 +42,7 @@ DateTime _today() {
 
 class RentalRecord {
   RentalRecord({
+    this.id = '',
     required this.item,
     required this.quantity,
     required this.startDate,
@@ -53,6 +54,9 @@ class RentalRecord {
     this.returnedAt,
     this.rejectReason = '',
   }) : requestedAt = requestedAt ?? DateTime.now();
+
+  /// 서버 문서 ID (로컬 모드에서는 빈 문자열)
+  final String id;
 
   final RentalItem item;
   int quantity;
@@ -113,5 +117,42 @@ class RentalRecord {
         if (today.isBefore(startDate)) return RentalStatus.reserved;
         return RentalStatus.renting;
     }
+  }
+
+  /// 서버(Firestore)에 저장하는 형태
+  Map<String, dynamic> toMap() => {
+        'itemId': item.id,
+        'quantity': quantity,
+        'startDate': startDate.toIso8601String(),
+        'returnDate': returnDate.toIso8601String(),
+        'studentId': studentId,
+        'stage': stage.name,
+        'requestedAt': requestedAt.toIso8601String(),
+        'decidedAt': decidedAt?.toIso8601String(),
+        'returnedAt': returnedAt?.toIso8601String(),
+        'rejectReason': rejectReason,
+      };
+
+  factory RentalRecord.fromMap(
+    String id,
+    Map<String, dynamic> m,
+    RentalItem item,
+  ) {
+    DateTime? optional(Object? v) =>
+        v == null ? null : DateTime.parse(v as String);
+
+    return RentalRecord(
+      id: id,
+      item: item,
+      quantity: (m['quantity'] as num).toInt(),
+      startDate: DateTime.parse(m['startDate'] as String),
+      returnDate: DateTime.parse(m['returnDate'] as String),
+      studentId: m['studentId'] as String,
+      stage: RentalStage.values.byName(m['stage'] as String),
+      requestedAt: DateTime.parse(m['requestedAt'] as String),
+      decidedAt: optional(m['decidedAt']),
+      returnedAt: optional(m['returnedAt']),
+      rejectReason: (m['rejectReason'] as String?) ?? '',
+    );
   }
 }

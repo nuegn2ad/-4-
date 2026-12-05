@@ -21,34 +21,51 @@ class AdminMyPage extends StatelessWidget {
     final ok = await showConfirmDialog(
       context,
       title: '시연 데이터 초기화',
-      message: '모든 신청 내역, 알림, 물품 변경 내용이 처음 상태로 돌아가고 '
-          '가입한 학생 계정도 삭제됩니다.\n이 작업은 되돌릴 수 없습니다. 계속할까요?',
+      message: '모든 신청 내역, 알림, 물품 변경 내용이 처음 상태로 돌아갑니다.\n'
+          '가입한 학생 계정은 그대로 남습니다.\n'
+          '이 작업은 되돌릴 수 없습니다. 계속할까요?',
       confirmText: '초기화',
       danger: true,
     );
     if (!ok || !context.mounted) return;
 
-    await rentalStore.resetAll();
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('데이터를 초기화했습니다.')),
-    );
+    try {
+      await rentalStore.resetDemo();
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('데이터를 초기화했습니다.')),
+      );
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('초기화하지 못했습니다. 권한과 네트워크를 확인해 주세요.')),
+      );
+    }
   }
 
   Future<void> _loadSample(BuildContext context) async {
     final ok = await showConfirmDialog(
       context,
       title: '샘플 데이터 불러오기',
-      message: '현재 신청 내역과 알림이 지워지고 시연용 샘플 데이터로 바뀝니다.\n'
-          '학생 계정도 처음 상태로 돌아갑니다. 계속할까요?',
+      message: '현재 신청 내역, 알림, 물품이 지워지고 시연용 샘플 데이터로 바뀝니다.\n'
+          '샘플의 학생(2026001~2026003)이 가입되어 있으면 이름이 함께 표시됩니다.\n'
+          '계속할까요?',
       confirmText: '불러오기',
     );
     if (!ok || !context.mounted) return;
 
-    rentalStore.loadSampleData();
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('샘플 데이터를 불러왔습니다.')),
-    );
+    try {
+      await rentalStore.loadSample();
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('샘플 데이터를 불러왔습니다.')),
+      );
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('불러오지 못했습니다. 권한과 네트워크를 확인해 주세요.')),
+      );
+    }
   }
 
   @override
@@ -110,7 +127,11 @@ class AdminMyPage extends StatelessWidget {
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 12),
-                _StatRow(label: '가입한 학생', value: rentalStore.users.length, unit: '명'),
+                _StatRow(
+                  label: '가입한 학생',
+                  value: rentalStore.users.length,
+                  unit: '명',
+                ),
                 _StatRow(label: '총 신청 건수', value: total),
                 _StatRow(label: '승인 대기', value: pending),
                 _StatRow(label: '대여 중', value: out),

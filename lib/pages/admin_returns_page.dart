@@ -57,7 +57,8 @@ class _AdminReturnsPageState extends State<AdminReturnsPage> {
     );
     if (!ok || !mounted) return;
 
-    final done = rentalStore.processReturn(r);
+    final done = await rentalStore.returnItem(r);
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(done ? '반납 처리했습니다.' : '처리할 수 없는 상태입니다.')),
     );

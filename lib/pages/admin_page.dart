@@ -51,7 +51,8 @@ class _AdminPageState extends State<AdminPage> {
     );
     if (!ok || !mounted) return;
 
-    final done = rentalStore.removeItem(item);
+    final done = await rentalStore.deleteItem(item);
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
@@ -203,6 +204,7 @@ class _ItemFormDialogState extends State<_ItemFormDialog> {
       TextEditingController(text: '${widget.item?.total ?? 1}');
   late final noteCtrl = TextEditingController(text: widget.item?.note ?? '');
 
+  bool busy = false;
   String? error;
 
   @override
@@ -214,7 +216,8 @@ class _ItemFormDialogState extends State<_ItemFormDialog> {
     super.dispose();
   }
 
-  void _save() {
+  Future<void> _save() async {
+    if (busy) return;
     final item = widget.item;
 
     final nameError = rentalStore.validateItemName(nameCtrl.text, except: item);
@@ -233,25 +236,41 @@ class _ItemFormDialogState extends State<_ItemFormDialog> {
       return;
     }
 
-    if (item == null) {
-      rentalStore.addItem(
-        RentalItem(
-          name: nameCtrl.text.trim(),
-          description: descCtrl.text.trim(),
+    setState(() {
+      busy = true;
+      error = null;
+    });
+
+    try {
+      if (item == null) {
+        await rentalStore.saveNewItem(
+          RentalItem(
+            name: nameCtrl.text.trim(),
+            description: descCtrl.text.trim(),
+            total: total!,
+            note: noteCtrl.text.trim(),
+            icon: Icons.inventory_2_outlined,
+          ),
+        );
+      } else {
+        await rentalStore.saveItem(
+          item,
+          name: nameCtrl.text,
+          description: descCtrl.text,
           total: total!,
-          note: noteCtrl.text.trim(),
-          icon: Icons.inventory_2_outlined,
-        ),
-      );
-    } else {
-      rentalStore.updateItem(
-        item,
-        name: nameCtrl.text,
-        description: descCtrl.text,
-        total: total!,
-        note: noteCtrl.text,
-      );
+          note: noteCtrl.text,
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        busy = false;
+        error = '저장하지 못했습니다. 권한과 네트워크를 확인해 주세요.';
+      });
+      return;
     }
+
+    if (!mounted) return;
     Navigator.pop(context, true);
   }
 
@@ -298,12 +317,12 @@ class _ItemFormDialogState extends State<_ItemFormDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.pop(context, false),
+          onPressed: busy ? null : () => Navigator.pop(context, false),
           child: const Text('취소'),
         ),
         FilledButton(
-          onPressed: _save,
-          child: Text(isNew ? '등록' : '저장'),
+          onPressed: busy ? null : _save,
+          child: Text(busy ? '저장 중...' : (isNew ? '등록' : '저장')),
         ),
       ],
     );

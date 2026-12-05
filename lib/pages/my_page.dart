@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../data/auth_service.dart';
 import '../data/rental_policy.dart';
 import '../data/rental_store.dart';
 import '../models/rental_record.dart';
@@ -479,6 +480,7 @@ class _NameDialog extends StatefulWidget {
 class _NameDialogState extends State<_NameDialog> {
   late final controller =
       TextEditingController(text: rentalStore.nameOf(widget.userId));
+  bool busy = false;
   String? error;
 
   @override
@@ -487,13 +489,29 @@ class _NameDialogState extends State<_NameDialog> {
     super.dispose();
   }
 
-  void _save() {
+  Future<void> _save() async {
+    if (busy) return;
+
     final err = rentalStore.validateName(controller.text);
     if (err != null) {
       setState(() => error = err);
       return;
     }
-    rentalStore.updateName(widget.userId, controller.text);
+
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    final result = await authService.updateName(widget.userId, controller.text);
+    if (!mounted) return;
+
+    if (result != null) {
+      setState(() {
+        busy = false;
+        error = result;
+      });
+      return;
+    }
     Navigator.pop(context, true);
   }
 
@@ -521,10 +539,13 @@ class _NameDialogState extends State<_NameDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.pop(context, false),
+          onPressed: busy ? null : () => Navigator.pop(context, false),
           child: const Text('취소'),
         ),
-        FilledButton(onPressed: _save, child: const Text('저장')),
+        FilledButton(
+          onPressed: busy ? null : _save,
+          child: Text(busy ? '저장 중...' : '저장'),
+        ),
       ],
     );
   }
@@ -544,6 +565,7 @@ class _PasswordDialogState extends State<_PasswordDialog> {
   final currentCtrl = TextEditingController();
   final nextCtrl = TextEditingController();
   final confirmCtrl = TextEditingController();
+  bool busy = false;
   String? error;
 
   @override
@@ -554,15 +576,26 @@ class _PasswordDialogState extends State<_PasswordDialog> {
     super.dispose();
   }
 
-  void _save() {
-    final err = rentalStore.changePassword(
+  Future<void> _save() async {
+    if (busy) return;
+
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    final result = await authService.changePassword(
       widget.userId,
       currentCtrl.text,
       nextCtrl.text,
       confirmCtrl.text,
     );
-    if (err != null) {
-      setState(() => error = err);
+    if (!mounted) return;
+
+    if (result != null) {
+      setState(() {
+        busy = false;
+        error = result;
+      });
       return;
     }
     Navigator.pop(context, true);
@@ -584,7 +617,7 @@ class _PasswordDialogState extends State<_PasswordDialog> {
             TextField(
               controller: nextCtrl,
               obscureText: true,
-              decoration: const InputDecoration(labelText: '새 비밀번호 (4자 이상)'),
+              decoration: const InputDecoration(labelText: '새 비밀번호 (6자 이상)'),
             ),
             TextField(
               controller: confirmCtrl,
@@ -605,10 +638,13 @@ class _PasswordDialogState extends State<_PasswordDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.pop(context, false),
+          onPressed: busy ? null : () => Navigator.pop(context, false),
           child: const Text('취소'),
         ),
-        FilledButton(onPressed: _save, child: const Text('변경')),
+        FilledButton(
+          onPressed: busy ? null : _save,
+          child: Text(busy ? '변경 중...' : '변경'),
+        ),
       ],
     );
   }

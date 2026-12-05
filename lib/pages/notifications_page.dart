@@ -30,7 +30,7 @@ class NotificationsPage extends StatelessWidget {
                   Align(
                     alignment: Alignment.centerRight,
                     child: TextButton(
-                      onPressed: () => rentalStore.markAllRead(userId),
+                      onPressed: () => rentalStore.readAll(userId),
                       child: const Text('모두 읽음'),
                     ),
                   ),
@@ -43,7 +43,7 @@ class NotificationsPage extends StatelessWidget {
                         return Card(
                           margin: const EdgeInsets.only(bottom: 10),
                           child: ListTile(
-                            onTap: () => rentalStore.markRead(n),
+                            onTap: () => rentalStore.readNotification(n),
                             leading: Icon(
                               n.read
                                   ? Icons.notifications_none

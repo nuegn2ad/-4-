@@ -29,6 +29,7 @@ class _ReservationPageState extends State<ReservationPage> {
   late DateTime startDate;
   late DateTime returnDate;
   int quantity = 1;
+  bool submitting = false;
 
   @override
   void initState() {
@@ -90,18 +91,24 @@ class _ReservationPageState extends State<ReservationPage> {
     });
   }
 
-  void _submit() {
-    final record = rentalStore.requestRental(
+  Future<void> _submit() async {
+    if (submitting) return;
+    setState(() => submitting = true);
+
+    final result = await rentalStore.submitRequest(
       item: widget.item,
       quantity: quantity,
       startDate: startDate,
       returnDate: returnDate,
       studentId: widget.studentId,
     );
+    if (!mounted) return;
 
+    final record = result.record;
     if (record == null) {
+      setState(() => submitting = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('신청할 수 없습니다. 입력 내용을 확인해 주세요.')),
+        SnackBar(content: Text(result.error ?? '신청할 수 없습니다. 입력 내용을 확인해 주세요.')),
       );
       return;
     }
@@ -240,8 +247,8 @@ class _ReservationPageState extends State<ReservationPage> {
           SizedBox(
             height: 52,
             child: FilledButton(
-              onPressed: error == null ? _submit : null,
-              child: const Text('예약 신청하기'),
+              onPressed: (error == null && !submitting) ? _submit : null,
+              child: Text(submitting ? '신청 중...' : '예약 신청하기'),
             ),
           ),
         ],
