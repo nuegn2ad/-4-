@@ -83,12 +83,6 @@ class _MyRentalsPageState extends State<MyRentalsPage> {
     final status = rental.status;
     final color = statusColor(status);
     final due = dueInfoFor(rental);
-    final today = dateOnly(DateTime.now());
-    final daysLeft = dateOnly(rental.returnDate).difference(today).inDays;
-
-    final showReminder = status == RentalStatus.reserved ||
-        status == RentalStatus.renting ||
-        status == RentalStatus.overdue;
 
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
@@ -157,25 +151,6 @@ class _MyRentalsPageState extends State<MyRentalsPage> {
                 label: Text(
                   rental.stage == RentalStage.approved ? '예약 취소' : '신청 취소',
                 ),
-              ),
-            ],
-            if (showReminder) ...[
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                onPressed: () {
-                  final message = daysLeft < 0
-                      ? '반납 예정일이 지났습니다.'
-                      : daysLeft == 0
-                          ? '알림 시뮬레이션: 오늘은 반납 예정일입니다!'
-                          : daysLeft == 1
-                              ? '알림 시뮬레이션: 내일 반납 예정입니다!'
-                              : '알림 시뮬레이션: 반납까지 $daysLeft일 남았습니다.';
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(message)),
-                  );
-                },
-                icon: const Icon(Icons.notifications_active_outlined),
-                label: const Text('반납 알림 테스트'),
               ),
             ],
           ],
