@@ -1,0 +1,84 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // 관리자: Authentication에 만들어 둔 admin@jinuri.app 계정
+    function isAdmin() {
+      return signedIn() && request.auth.token.email == 'admin@jinuri.app';
+    }
+
+    // 로그인한 학생의 학번 (이메일 앞부분)
+    function myId() {
+      return request.auth.token.email.split('@')[0];
+    }
+
+    // 알림, 기기 등록에서 쓰는 내 이름표 (학생은 학번, 관리자는 '관리자')
+    function myKey() {
+      return isAdmin() ? '관리자' : myId();
+    }
+
+    // 학생 정보: 본인 것만 읽고, 이름만 고칠 수 있음
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow create: if signedIn()
+                    && request.auth.uid == uid
+                    && request.resource.data.studentId == myId()
+                    && request.resource.data.keys().hasOnly(['studentId', 'name', 'createdAt']);
+      allow update: if signedIn()
+                    && request.auth.uid == uid
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name']);
+      allow delete: if isAdmin();
+    }
+
+    // 물품: 로그인하면 읽기, 관리자만 등록/수정/삭제
+    // (학생은 신청할 때 rev 값만 올릴 수 있음)
+    match /items/{itemId} {
+      allow read: if signedIn();
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin()
+                    || (signedIn()
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rev']));
+    }
+
+    // 신청: 학생은 자기 이름으로 신청, 취소만 가능 / 승인, 반려, 반납은 관리자만
+    match /rentals/{rentalId} {
+      allow read: if signedIn();
+      allow create: if isAdmin()
+                    || (signedIn()
+                        && request.resource.data.studentId == myId()
+                        && request.resource.data.stage == 'pending');
+      allow update: if isAdmin()
+                    || (signedIn()
+                        && resource.data.studentId == myId()
+                        && resource.data.stage in ['pending', 'approved']
+                        && request.resource.data.stage == 'cancelled'
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stage']));
+      allow delete: if isAdmin();
+    }
+
+    // 알림: 받는 사람만 읽고 '읽음' 표시만 가능
+    match /notifications/{noteId} {
+      allow read: if signedIn() && (isAdmin() || resource.data.userId == myId());
+      allow create: if isAdmin()
+                    || (signedIn() && request.resource.data.userId == '관리자');
+      allow update: if signedIn()
+                    && (isAdmin() || resource.data.userId == myId())
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
+      allow delete: if isAdmin();
+    }
+
+    // 푸시 알림을 받을 기기 주소: 본인 것만 등록/삭제, 읽기는 서버만
+    match /fcmTokens/{token} {
+      allow read: if false;
+      allow create, update: if signedIn()
+                            && request.resource.data.userId == myKey()
+                            && request.resource.data.keys().hasOnly(['userId', 'token', 'platform', 'updatedAt']);
+      allow delete: if signedIn() && resource.data.userId == myKey();
+    }
+  }
+}
