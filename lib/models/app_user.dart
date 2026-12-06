@@ -1,4 +1,4 @@
-﻿/// Signed-in user (student or admin)
+/// 로그인한 사용자 (학생 또는 관리자)
 class AppUser {
   AppUser({
     this.uid = '',
@@ -8,12 +8,12 @@ class AppUser {
     DateTime? createdAt,
   }) : createdAt = createdAt ?? DateTime.now();
 
-  /// Firebase Authentication uid
+  /// Firebase 인증 고유 번호
   final String uid;
   final String studentId;
   String name;
 
-  /// 'student' or 'admin'
+  /// 'student' 또는 'admin'
   final String role;
   final DateTime createdAt;
 
